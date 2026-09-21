@@ -1,0 +1,5 @@
+- run_name=ob_mlp_symplectic_epochs50_stride10
+- model=residual_mlp
+- loss=symplectic
+- trainer.max_epochs=50
+- trajectory.stride=10

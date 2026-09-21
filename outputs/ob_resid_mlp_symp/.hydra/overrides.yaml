@@ -1,3 +1,0 @@
-- run_name=ob_resid_mlp_symp
-- model=residual_mlp
-- loss=symplectic

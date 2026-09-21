@@ -113,10 +113,12 @@ hydra:
     - hydra.mode=RUN
     task:
     - run_name=ob_mlp_mse
+    - model=residual_mlp
+    - loss=mse
   job:
     name: train
     chdir: null
-    override_dirname: run_name=ob_mlp_mse
+    override_dirname: loss=mse,model=residual_mlp,run_name=ob_mlp_mse
     id: ???
     num: ???
     config_name: one_body
@@ -146,7 +148,7 @@ hydra:
       trainer: default
       training: default
       loss: mse
-      model: mlp
+      model: residual_mlp
       system: one_body
       hydra/env: default
       hydra/callbacks: null

@@ -18,7 +18,7 @@ class MLP(nn.Module):
         ]
 
         for _ in range(n_hidden_layers - 1):
-            layers.extend([nn.SiLU()])
+            layers.extend([nn.Linear(hidden_dim, hidden_dim), nn.SiLU()])
 
         layers.append(
             nn.Linear(hidden_dim, output_dim)

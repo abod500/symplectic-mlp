@@ -1,5 +1,0 @@
-- run_name=ob_resid_mlp_symplec_stride20_lr1e4
-- model=residual_mlp
-- loss=symplectic
-- trajectory.stride=20
-- training.learning_rate=1e-4

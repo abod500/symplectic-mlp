@@ -1,4 +1,4 @@
 _target_: symplectic_mlp.models.mlp.MLP
 
 hidden_dim: 128
-n_hidden_layers: 2
+n_hidden_layers: 3

@@ -110,3 +110,28 @@ def plot_configuration_space(trajectory: Tensor):
     fig.tight_layout()
 
     return fig, ax
+
+def plot_energy_time_series(
+        trajectory: Tensor,
+        dt: float,
+        mass: float,
+        potential_energy_fn: callable,
+):
+    trajectory = trajectory.detach().cpu()
+    n_steps = len(trajectory)
+    time = torch.arange(n_steps) * dt
+
+    potential_energy = potential_energy_fn(trajectory)
+    kinetic_energy = 0.5 * trajectory[:, 1] ** 2 / mass
+
+    total_energy = potential_energy + kinetic_energy
+
+    plt.figure()
+    plt.plot(time, total_energy, label="total energy(t)")
+    # plt.ylim([-1,100])
+
+    plt.xlabel('time')
+    plt.ylabel('energy')
+    plt.legend()
+    plt.tight_layout()
+    plt.show()

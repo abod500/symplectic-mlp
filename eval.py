@@ -7,7 +7,7 @@ from omegaconf import DictConfig
 from symplectic_mlp.data.trajectory import TrajectoryGenerator
 from symplectic_mlp.losses.symplectic_loss import symplectic_error
 from factory import load_experiment
-from symplectic_mlp.visualization.plots import plot_rollout_time_series, plot_symplectic_error
+from symplectic_mlp.visualization.plots import plot_rollout_time_series, plot_symplectic_error, plot_energy_time_series
 
 @hydra.main(
     version_base=None,
@@ -81,6 +81,13 @@ def main(cfg: DictConfig):
     plot_symplectic_error(
         errors=symplectic_errors,
         dt=model_dt
+    )
+
+    plot_energy_time_series(
+        trajectory=next(iter(rollouts.values())),
+        dt=model_dt,
+        mass=reference_experiment.system.mass,
+        potential_energy_fn=reference_experiment.system.potential_energy
     )
     plt.show()
 

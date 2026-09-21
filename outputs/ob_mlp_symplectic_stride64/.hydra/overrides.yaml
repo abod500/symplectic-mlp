@@ -1,0 +1,4 @@
+- run_name=ob_mlp_symplectic_stride64
+- model=residual_mlp
+- loss=symplectic
+- trajectory.stride=64

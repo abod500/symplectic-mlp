@@ -1,1 +1,3 @@
 - run_name=ob_mlp_mse
+- model=residual_mlp
+- loss=mse
