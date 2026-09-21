@@ -1,0 +1,3 @@
+- run_name=ho_resid_mlp_symplec
+- model=residual_mlp
+- loss=symplectic

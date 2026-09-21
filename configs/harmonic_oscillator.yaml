@@ -1,0 +1,29 @@
+defaults:
+  - system: harmonic_oscillator
+  - model: mlp
+  - loss: mse
+  - training: default
+  - trainer: default
+  - _self_
+
+seed: 42
+
+run_name: ???
+
+trajectory:
+  dt: 0.001
+  n_steps: 10000
+  stride: 1
+  z0:
+    - 1.0
+    - 0.0
+  
+  train_fraction: 0.8
+
+evaluation:
+  enabled: true
+  plot: true
+
+hydra:
+  run:
+    dir: outputs/${run_name}

@@ -1,0 +1,2 @@
+- model=residual_mlp
+- loss=symplectic
