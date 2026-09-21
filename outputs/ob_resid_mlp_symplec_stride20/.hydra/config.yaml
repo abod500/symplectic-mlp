@@ -1,0 +1,33 @@
+system:
+  _target_: symplectic_mlp.systems.one_body.OneBody
+  mass: 1.0
+  mu: 1.0
+model:
+  _target_: symplectic_mlp.models.residual_mlp.ResidualMLP
+  hidden_dim: 128
+  n_hidden_layers: 2
+loss:
+  symplectic_weight: 1.0
+training:
+  learning_rate: 0.001
+  step_size: 10000
+  gamma: 0.7
+  batch_size: 8
+trainer:
+  accelerator: gpu
+  devices: 1
+  max_epochs: 20
+  log_every_n_steps: 1
+  enable_checkpointing: false
+run_name: ob_resid_mlp_symplec_stride20
+seed: 42
+trajectory:
+  dt: 0.001
+  n_steps: 10000
+  stride: 20
+  z0:
+  - 0.5
+  - 0.0
+  - 0.0
+  - 1.0
+  train_fraction: 0.8

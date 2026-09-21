@@ -1,0 +1,27 @@
+defaults:
+  - system: one_body
+  - model: mlp
+  - loss: mse
+  - training: default
+  - trainer: default
+  - _self_
+
+run_name: ???
+
+seed: 42
+
+trajectory:
+  dt: 0.001
+  n_steps: 10000
+  stride: 1
+  z0: 
+    - 0.5
+    - 0.0
+    - 0.0
+    - 1.0
+
+  train_fraction: 0.8
+
+hydra:
+  run:
+    dir: outputs/${run_name}

@@ -1,0 +1,2 @@
+- run_name=ob_resid_mlp_mse
+- model=residual_mlp

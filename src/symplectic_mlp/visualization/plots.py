@@ -46,7 +46,6 @@ def plot_symplectic_error(
     ax.set_xlabel('time')
     ax.set_ylabel('symplectic error')
     ax.legend()
-    ax.set_ylim(-0.0001,0.0001)
 
     fig.tight_layout()
 
@@ -55,22 +54,58 @@ def plot_symplectic_error(
 def plot_rollout_time_series(
         reference: Tensor,
         predictions: dict[str, Tensor],
-        dt: float
+        dt: float, 
+        q_dim: int
 ):
     reference = reference.detach().cpu()
 
-    time = torch.arange(len(reference)) * dt
+    if q_dim < 2:
+        time = torch.arange(len(reference)) * dt
+        fig, ax = plt.subplots()
+        ax.plot(time, reference[:,0], label='q VV')
+        for name, prediction in predictions.items():
+            prediction = prediction.detach().cpu()
+            ax.plot(time, prediction[:,0], label=name)
+
+        ax.set_xlabel('time')
+        ax.set_ylabel('state')
+        ax.legend()
+        ax.set_ylim(-2, 2)
+
+        fig.tight_layout()
+
+    else:
+        fig, ax = plt.subplots()
+        ax.plot(reference[:,0], reference[:,1], label='VV')
+        for name, prediction in predictions.items():
+            prediction = prediction.detach().cpu()
+            ax.plot(prediction[:,0], prediction[:,1], label=name)
+
+        ax.set_xlabel('q1')
+        ax.set_ylabel('q2')
+        # ax.set_aspect('equal')
+        ax.legend()
+
+        ax.set_xlim(-0.5, 1)
+        ax.set_ylim(-0.5, 1)
+
+        fig.tight_layout()
+
+    return fig, ax
+
+def plot_configuration_space(trajectory: Tensor):
+    trajectory = trajectory.detach().cpu()
+
+    q = trajectory[:, :2]
 
     fig, ax = plt.subplots()
-    ax.plot(time, reference[:,0], label='q VV')
-    for name, prediction in predictions.items():
-        prediction = prediction.detach().cpu()
-        ax.plot(time, prediction[:,0], label=name)
+    ax.plot(q[:,0], q[:,1], label='trajectory')
+    ax.scatter(q[0,0], q[0,1], color='green', label='start')
 
-    ax.set_xlabel('time')
-    ax.set_ylabel('state')
+    ax.set_xlabel('q1')
+    ax.set_ylabel('q2')
+    ax.set_aspect('equal')
     ax.legend()
-    ax.set_ylim(-2, 2)
 
     fig.tight_layout()
 

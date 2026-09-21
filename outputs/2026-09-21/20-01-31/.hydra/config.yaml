@@ -1,0 +1,7 @@
+runs:
+- ob_resid_mlp_symplec_stride20
+checkpoint: best
+outputs_dir: outputs
+device: cpu
+plot:
+  time_series: true

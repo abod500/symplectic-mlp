@@ -1,0 +1,8 @@
+runs:
+- ob_mlp_mse
+- ob_resid_mlp_mse
+checkpoint: best
+outputs_dir: outputs
+device: cpu
+plot:
+  time_series: true

@@ -66,7 +66,7 @@ def main(cfg: DictConfig):
             q_dim=experiment.system.q_dim
         )
 
-        print(f"symplectic error for {run_name} min,max: ", errors.min(), errors.max())
+        print(f"symplectic error for {run_name} min,max: ", errors.min().item(), errors.max().item())
 
         symplectic_errors[run_name] = errors.detach().cpu()
 
@@ -74,7 +74,8 @@ def main(cfg: DictConfig):
     plot_rollout_time_series(
         reference=reference_rollout,
         predictions=rollouts,
-        dt=model_dt
+        dt=model_dt,
+        q_dim=reference_experiment.system.q_dim
     )
 
     plot_symplectic_error(

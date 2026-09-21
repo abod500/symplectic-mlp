@@ -1,0 +1,4 @@
+_target_: symplectic_mlp.systems.one_body.OneBody
+
+mass: 1.0
+mu: 1.0

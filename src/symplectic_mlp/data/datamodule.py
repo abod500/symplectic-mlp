@@ -59,7 +59,8 @@ class TrajectoryDataModule(L.LightningDataModule):
             self.train_dataset,
             batch_size=self.batch_size,
             shuffle=True,
-            num_workers=self.num_workers
+            num_workers=self.num_workers,
+            drop_last=True
         )
 
     def val_dataloader(self):
