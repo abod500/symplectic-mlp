@@ -1,0 +1,10 @@
+runs:
+- harmonic_oscillator_residual_mlp_loss-symplectic__trainer.accelerator-cpu
+- harmonic_oscillator_residual_mlp_trainer.accelerator-cpu
+checkpoint: best
+outputs_dir: outputs
+device: cpu
+plot:
+  time_series: true
+rollout:
+  n_steps: 10000

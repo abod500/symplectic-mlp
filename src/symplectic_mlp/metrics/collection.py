@@ -1,0 +1,46 @@
+from symplectic_mlp.metrics.context import MetricContext
+from symplectic_mlp.metrics.jacobian import map_jacobian
+from symplectic_mlp.metrics.registry import METRIC_REGISTRY
+
+
+def compute_metrics(
+    metric_names,
+    *,
+    model,
+    x,
+    prediction,
+    target,
+    q_dim,
+):
+    for name in metric_names:
+        if name not in METRIC_REGISTRY:
+            raise ValueError(
+                f"Unknown metric: {name}"
+            )
+
+    requires_jacobian = any(
+        METRIC_REGISTRY[name].requires_jacobian
+        for name in metric_names
+    )
+
+    jacobian = None
+
+    if requires_jacobian:
+        jacobian = map_jacobian(
+            model,
+            x,
+        )
+
+    context = MetricContext(
+        model=model,
+        x=x,
+        prediction=prediction,
+        target=target,
+        q_dim=q_dim,
+        jacobian=jacobian,
+    )
+
+    return {
+        name: METRIC_REGISTRY[name].function(context)
+        for name in metric_names
+    }
