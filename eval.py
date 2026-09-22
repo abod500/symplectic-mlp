@@ -36,7 +36,7 @@ def main(cfg: DictConfig):
     z0 = torch.tensor(list(reference_cfg.trajectory.z0), dtype=torch.float32)
     reference_generator = TrajectoryGenerator(
         integrator=reference_experiment.integrator,
-        n_steps=20000
+        n_steps=cfg.rollout.n_steps
     )
 
     with torch.no_grad():
@@ -84,10 +84,12 @@ def main(cfg: DictConfig):
     )
 
     plot_energy_time_series(
-        trajectory=next(iter(rollouts.values())),
+        reference=reference_rollout,
+        trajectories=rollouts,
         dt=model_dt,
         mass=reference_experiment.system.mass,
-        potential_energy_fn=reference_experiment.system.potential_energy
+        potential_energy_fn=reference_experiment.system.potential_energy,
+        q_dim=reference_experiment.system.q_dim
     )
     plt.show()
 

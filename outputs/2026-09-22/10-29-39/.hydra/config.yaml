@@ -1,0 +1,9 @@
+runs:
+- ob_mlp_symplectic_epochs50_stride10
+checkpoint: best
+outputs_dir: outputs
+device: cpu
+plot:
+  time_series: true
+rollout:
+  n_steps: 10000

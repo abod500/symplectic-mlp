@@ -112,26 +112,34 @@ def plot_configuration_space(trajectory: Tensor):
     return fig, ax
 
 def plot_energy_time_series(
-        trajectory: Tensor,
+        reference: Tensor,
+        trajectories: dict[str, Tensor],
         dt: float,
         mass: float,
         potential_energy_fn: callable,
+        q_dim: int
 ):
-    trajectory = trajectory.detach().cpu()
-    n_steps = len(trajectory)
+
+    fig, ax = plt.subplots()
+    reference = reference.detach().cpu()
+    n_steps = len(reference)
     time = torch.arange(n_steps) * dt
 
-    potential_energy = potential_energy_fn(trajectory)
-    kinetic_energy = 0.5 * trajectory[:, 1] ** 2 / mass
+    kinetic_energy_fn = lambda p: (0.5 * p ** 2 / mass).sum(dim=-1)
+    total_energy_fn = lambda q, p: potential_energy_fn(q).sum(dim=-1) + kinetic_energy_fn(p)
 
-    total_energy = potential_energy + kinetic_energy
+    reference_total_energy = total_energy_fn(reference[:, :q_dim], reference[:, q_dim:])
+    ax.plot(time, reference_total_energy, label="total energy(reference)")
+    for name, trajectory in trajectories.items():
+        trajectory = trajectory.detach().cpu()
 
-    plt.figure()
-    plt.plot(time, total_energy, label="total energy(t)")
-    # plt.ylim([-1,100])
+        total_energy = total_energy_fn(trajectory[:, :q_dim], trajectory[:, q_dim:])
 
-    plt.xlabel('time')
-    plt.ylabel('energy')
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
+        ax.plot(time, total_energy, label="total energy(" + name + ")")
+
+    ax.set_xlabel('time')
+    ax.set_ylabel('energy')
+    ax.legend()
+    fig.tight_layout()
+
+    return fig, ax

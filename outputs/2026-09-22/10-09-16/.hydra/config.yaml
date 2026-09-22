@@ -1,0 +1,8 @@
+runs:
+- ho_residual_mlp_mse
+- ho_residual_mlp_symplectic
+checkpoint: best
+outputs_dir: outputs
+device: cpu
+plot:
+  time_series: true

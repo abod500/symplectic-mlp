@@ -1,8 +1,8 @@
 runs:
   # - ho_mlp_mse
-  # - ho_resid_mlp_mse
+  # - ho_residual_mlp
   # - ho_mlp_symplec
-  # - ho_resid_mlp_symplec
+  # - ho_residual_mlp_symplectic
   # - ho_resid_mlp_symplec_weight10
   # - ho_resid_mlp_symplec_weight01
   # - ho_resid_mlp_symplec_stride64
@@ -14,3 +14,6 @@ outputs_dir: outputs
 device: cpu
 plot:
   time_series: true
+
+rollout:
+  n_steps: 10000
