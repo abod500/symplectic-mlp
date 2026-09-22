@@ -6,7 +6,9 @@ from symplectic_mlp.metrics.context import MetricContext
 
 def volume_metric(
     context: MetricContext,
+    options=None
 ) -> Tensor:
+    
     error = volume_error(
         context.jacobian,
     )

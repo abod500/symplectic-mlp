@@ -10,21 +10,25 @@ class DynamicsModule(L.LightningModule):
             self,
             model,
             q_dim: int,
-            learning_rate: float = 1e-3,
-            symplectic_weight: float = 0.0,
-            step_size: int = 10000,
-            gamma: float = 0.7,
-            metrics_names: list[str] | None = None
+            learning_rate: float,
+            regularizer: str | None,
+            regularization_weight: float,
+            metrics_names: list[str],
+            metrics_options: dict,
+            step_size: int,
+            gamma: float,
     ):
         super().__init__()
 
         self.model = model
         self.q_dim = q_dim
         self.learning_rate = learning_rate
-        self.symplectic_weight = symplectic_weight
+        self.regularizer = regularizer
+        self.weight = regularization_weight
         self.step_size = step_size
         self.gamma = gamma
-        self.metrics_names = metrics_names or ["mse"]
+        self.metrics_names = metrics_names
+        self.metrics_options = metrics_options
 
     def forward(self, z):
         return self.model(z)
@@ -42,8 +46,9 @@ class DynamicsModule(L.LightningModule):
         data_loss = metrics["mse"]
         total_loss = data_loss
 
-        if self.symplectic_weight > 0.0:
-            total_loss = (data_loss + self.symplectic_weight * metrics["symplectic"])
+        if self.regularizer is not None:
+            reg_loss = metrics[self.regularizer]
+            total_loss = data_loss + self.weight * reg_loss
 
 
         for name in self.metrics_names:
@@ -81,9 +86,12 @@ class DynamicsModule(L.LightningModule):
             prediction=prediction,
             target=y
         )
-        total_loss = metrics["mse"]
-        if self.symplectic_weight > 0.0:
-            total_loss = (metrics["mse"] + self.symplectic_weight * metrics["symplectic"])
+        data_loss = metrics["mse"]
+        total_loss = data_loss
+
+        if self.regularizer is not None:
+            reg_loss = metrics[self.regularizer]
+            total_loss = data_loss + self.weight * reg_loss
 
         for name in self.metrics_names:
             self.log(
@@ -128,16 +136,19 @@ class DynamicsModule(L.LightningModule):
     def _compute_metrics(self, x, prediction, target):
         names = list(self.metrics_names)
         if (
-            self.symplectic_weight > 0.0
-            and "symplectic" not in names
+            self.regularizer is not None
+            and "symplectic_mse" not in names
         ):
-            names.append("symplectic")
+            names.append("symplectic_mse")
+
+
         metrics = compute_metrics(
             metric_names=names,
             model=self.model,
             x=x,
             prediction=prediction,
             target=target,
-            q_dim=self.q_dim
+            q_dim=self.q_dim,
+            metric_options=self.metrics_options
         )
         return metrics

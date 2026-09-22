@@ -5,8 +5,9 @@ from symplectic_mlp.metrics.jacobian import map_jacobian
 from symplectic_mlp.metrics.context import MetricContext
 
 
-def symplectic_metric(
+def symplectic_mse_metric(
     context: MetricContext,
+    options=None
 ) -> Tensor:
     error = symplectic_error(
         context.jacobian,

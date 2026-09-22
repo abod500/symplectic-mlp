@@ -11,7 +11,11 @@ def compute_metrics(
     prediction,
     target,
     q_dim,
+    metric_options=None
 ):
+
+    metric_options = metric_options or {}
+
     for name in metric_names:
         if name not in METRIC_REGISTRY:
             raise ValueError(
@@ -41,6 +45,9 @@ def compute_metrics(
     )
 
     return {
-        name: METRIC_REGISTRY[name].function(context)
+        name: METRIC_REGISTRY[name].function(
+            context,
+            metric_options.get(name, {})
+        )
         for name in metric_names
     }

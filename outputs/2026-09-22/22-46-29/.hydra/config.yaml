@@ -1,0 +1,11 @@
+runs:
+- harmonic_oscillator_residual_mlp_trajectory.stride-20
+- harmonic_oscillator_residual_mlp_loss-symplectic_mse__trajectory.stride-20
+- harmonic_oscillator_residual_mlp_loss-symplectic_estimation__trajectory.stride-20
+checkpoint: best
+outputs_dir: outputs
+device: cpu
+plot:
+  time_series: true
+rollout:
+  n_steps: 30000

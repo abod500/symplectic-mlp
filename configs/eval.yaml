@@ -1,12 +1,19 @@
 runs:
-  - harmonic_oscillator_residual_mlp_loss-symplectic__trainer.accelerator-cpu
-  - harmonic_oscillator_residual_mlp_trainer.accelerator-cpu
+  # - harmonic_oscillator_residual_mlp_
+  # - harmonic_oscillator_residual_mlp_loss-symplectic_mse
+  # - harmonic_oscillator_residual_mlp_loss-symplectic_estimation
+  # - harmonic_oscillator_residual_mlp_trajectory.stride-10
+  # - harmonic_oscillator_residual_mlp_loss-symplectic_mse__trajectory.stride-10
+  # - harmonic_oscillator_residual_mlp_loss-symplectic_estimation__trajectory.stride-10
+  - harmonic_oscillator_residual_mlp_trajectory.stride-20
+  - harmonic_oscillator_residual_mlp_loss.weight-0.1__loss-symplectic_mse__trajectory.stride-20
+  - harmonic_oscillator_residual_mlp_loss-symplectic_estimation__trajectory.stride-20
 
-checkpoint: best
+checkpoint: last
 outputs_dir: outputs
 device: cpu
 plot:
   time_series: true
 
 rollout:
-  n_steps: 10000
+  n_steps: 30000

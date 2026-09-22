@@ -32,6 +32,11 @@ def build_experiment(cfg) -> Experiment:
         output_dim=system.state_dim
     )
 
+    metrics_options = OmegaConf.to_container(
+        cfg.metrics.get("options", {}),
+        resolve=True
+    )
+
     integrator = VelocityVerlet(system, dt=cfg.trajectory.dt)
 
     z0 = torch.tensor(list(cfg.trajectory.z0), dtype=torch.float32)
@@ -50,10 +55,12 @@ def build_experiment(cfg) -> Experiment:
         model=model,
         q_dim=system.q_dim,
         learning_rate=cfg.training.learning_rate,
-        symplectic_weight=cfg.loss.symplectic_weight,
+        regularizer=cfg.loss.regularizer,
+        regularization_weight=cfg.loss.weight,
         step_size=cfg.training.step_size,
         gamma=cfg.training.gamma,
-        metrics_names=list(cfg.metrics.names)
+        metrics_names=list(cfg.metrics.names),
+        metrics_options=metrics_options
     )
 
     return Experiment(
@@ -71,7 +78,7 @@ def build_trainer(cfg) -> L.Trainer:
     checkpoint_callback = ModelCheckpoint(
         dirpath=run_dir / "checkpoints",
         filename="best",
-        monitor='val/total_loss',
+        monitor='val/mse',
         mode='min',
         save_top_k=1,
         save_last=True,

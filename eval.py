@@ -1,4 +1,7 @@
+from pathlib import Path
+
 import hydra
+from hydra.utils import get_original_cwd
 import matplotlib.pyplot as plt
 import torch
 
@@ -8,7 +11,13 @@ from symplectic_mlp.data.trajectory import TrajectoryGenerator
 from symplectic_mlp.metrics.jacobian import map_jacobian
 from symplectic_mlp.metrics.symplectic import symplectic_error
 from factory import load_experiment
-from symplectic_mlp.visualization.plots import plot_rollout_time_series, plot_symplectic_error, plot_energy_time_series
+from symplectic_mlp.visualization.plots import (
+    plot_rollout_time_series, 
+    plot_symplectic_error, 
+    plot_energy_time_series,
+    plot_all_energies_time_series,
+    plot_phase_space_gif
+)
 
 @hydra.main(
     version_base=None,
@@ -17,6 +26,9 @@ from symplectic_mlp.visualization.plots import plot_rollout_time_series, plot_sy
 )
 def main(cfg: DictConfig):
     device = torch.device(cfg.device)
+
+    plots_dir = Path(get_original_cwd()) / cfg.outputs_dir / "plots"
+    plots_dir.mkdir(parents=True, exist_ok=True)
 
     loaded = {}
     for run_name in cfg.runs:
@@ -74,19 +86,23 @@ def main(cfg: DictConfig):
         symplectic_errors[run_name] = errors.detach().cpu()
 
 
-    plot_rollout_time_series(
+    fig, _ = plot_rollout_time_series(
         reference=reference_rollout,
         predictions=rollouts,
         dt=model_dt,
         q_dim=reference_experiment.system.q_dim
     )
 
-    plot_symplectic_error(
+    fig.savefig(plots_dir / "rollout_time_series_stride20_weight01.png", dpi=300)
+
+
+    fig, _ = plot_symplectic_error(
         errors=symplectic_errors,
         dt=model_dt
     )
+    fig.savefig(plots_dir / "symplectic_error_stride20_weight01.png", dpi=300)
 
-    plot_energy_time_series(
+    fig, _ = plot_energy_time_series(
         reference=reference_rollout,
         trajectories=rollouts,
         dt=model_dt,
@@ -94,7 +110,29 @@ def main(cfg: DictConfig):
         potential_energy_fn=reference_experiment.system.potential_energy,
         q_dim=reference_experiment.system.q_dim
     )
-    plt.show()
+    fig.savefig(plots_dir / "energy_time_series_stride20_weight01.png", dpi=300)
+
+    fig, _ = plot_all_energies_time_series(
+        reference=reference_rollout,
+        trajectories=rollouts,
+        dt=model_dt,
+        mass=reference_experiment.system.mass,
+        potential_energy_fn=reference_experiment.system.potential_energy,
+        q_dim=reference_experiment.system.q_dim
+    )
+    fig.savefig(plots_dir / "all_energy_time_series_stride20_weight01.png", dpi=300)
+
+    if reference_experiment.system.q_dim == 1:
+        gif_path = plots_dir / "phase_space_stride20_weight01.gif"
+
+        plot_phase_space_gif(
+            reference=reference_rollout,
+            predictions=rollouts,
+            save_path=gif_path,
+            fps=100,
+            trail=True,
+            skip_frames=10
+        )
 
 if __name__ == "__main__":
     main()

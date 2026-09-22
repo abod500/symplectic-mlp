@@ -1,0 +1,8 @@
+names:
+ - mse
+ - symplectic_estimation
+
+options:
+  symplectic_estimation:
+    n_probes: 10
+    distribution: gaussian

@@ -1,0 +1,3 @@
+- loss=symplectic_mse
+- trajectory.stride=20
+- loss.weight=0.1

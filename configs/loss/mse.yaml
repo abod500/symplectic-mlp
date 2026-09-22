@@ -1,4 +1,5 @@
 # @package _global_
 
 loss:
-  symplectic_weight: 0.0
+  regularizer: null
+  weight: 0.0

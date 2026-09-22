@@ -1,0 +1,9 @@
+# @package _global_
+
+defaults:
+  - override /metrics: symplectic_mse
+  - _self_
+
+loss:
+  regularizer: symplectic_mse
+  weight: 1.0
