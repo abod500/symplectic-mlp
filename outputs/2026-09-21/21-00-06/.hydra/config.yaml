@@ -1,9 +1,0 @@
-runs:
-- ob_resid_mlp_symplec_stride20_lr1e4_epoch50
-- ob_resid_mlp_symplec_stride20_lr1e4_epoch30
-- ob_resid_mlp_symplec_stride20_lr1e4
-checkpoint: best
-outputs_dir: outputs
-device: cpu
-plot:
-  time_series: true

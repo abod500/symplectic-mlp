@@ -1,1 +1,4 @@
-symplectic_weight: 0.0
+# @package _global_
+
+loss:
+  symplectic_weight: 0.0

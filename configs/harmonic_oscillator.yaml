@@ -1,14 +1,13 @@
 defaults:
   - system: harmonic_oscillator
-  - model: mlp
+  - model: residual_mlp
+  - metrics: mse
   - loss: mse
   - training: default
   - trainer: default
   - _self_
 
 seed: 42
-
-run_name: ???
 
 trajectory:
   dt: 0.001
@@ -24,6 +23,18 @@ evaluation:
   enabled: true
   plot: true
 
+
+run_name: '${hydra:runtime.choices.system}_${hydra:runtime.choices.model}_${hydra:job.override_dirname}'
 hydra:
   run:
     dir: outputs/${run_name}
+
+  job:
+    config:
+      override_dirname:
+        kv_sep: "-"
+        item_sep: "__"
+        exclude_keys:
+          - run_name
+          - system
+          - model

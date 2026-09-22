@@ -1,1 +1,8 @@
-symplectic_weight: 1.0
+# @package _global_
+
+defaults:
+  - override /metrics: symplectic
+  - _self_
+
+loss:
+  symplectic_weight: 1.0

@@ -6,6 +6,7 @@ import lightning as L
 from hydra.utils import instantiate
 from hydra.core.hydra_config import HydraConfig
 from lightning.pytorch.callbacks import ModelCheckpoint
+from lightning.pytorch.loggers import CSVLogger
 from omegaconf import OmegaConf
 
 from symplectic_mlp.data.datamodule import TrajectoryDataModule
@@ -51,7 +52,8 @@ def build_experiment(cfg) -> Experiment:
         learning_rate=cfg.training.learning_rate,
         symplectic_weight=cfg.loss.symplectic_weight,
         step_size=cfg.training.step_size,
-        gamma=cfg.training.gamma
+        gamma=cfg.training.gamma,
+        metrics_names=list(cfg.metrics.names)
     )
 
     return Experiment(
@@ -69,11 +71,17 @@ def build_trainer(cfg) -> L.Trainer:
     checkpoint_callback = ModelCheckpoint(
         dirpath=run_dir / "checkpoints",
         filename="best",
-        monitor='val/data_loss',
+        monitor='val/total_loss',
         mode='min',
         save_top_k=1,
         save_last=True,
         auto_insert_metric_name=False
+    )
+
+    logger = CSVLogger(
+        save_dir=run_dir,
+        name="logs",
+        version=""
     )
 
     return L.Trainer(
@@ -81,7 +89,8 @@ def build_trainer(cfg) -> L.Trainer:
         devices=cfg.trainer.devices,
         max_epochs=cfg.trainer.max_epochs,
         log_every_n_steps=cfg.trainer.log_every_n_steps,
-        callbacks=[checkpoint_callback]
+        callbacks=[checkpoint_callback],
+        logger=logger
     )
 
 

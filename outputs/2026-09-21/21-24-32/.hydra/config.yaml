@@ -1,7 +1,0 @@
-runs:
-- ob_mlp_symplectic_stride64
-checkpoint: best
-outputs_dir: outputs
-device: cpu
-plot:
-  time_series: true

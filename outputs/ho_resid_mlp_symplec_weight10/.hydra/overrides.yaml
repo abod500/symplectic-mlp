@@ -1,4 +1,0 @@
-- run_name=ho_resid_mlp_symplec_weight10
-- model=residual_mlp
-- loss=symplectic
-- loss.symplectic_weight=10

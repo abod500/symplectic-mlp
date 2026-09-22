@@ -5,7 +5,8 @@ import torch
 from omegaconf import DictConfig
 
 from symplectic_mlp.data.trajectory import TrajectoryGenerator
-from symplectic_mlp.losses.symplectic_loss import symplectic_error
+from symplectic_mlp.metrics.jacobian import map_jacobian
+from symplectic_mlp.metrics.symplectic import symplectic_error
 from factory import load_experiment
 from symplectic_mlp.visualization.plots import plot_rollout_time_series, plot_symplectic_error, plot_energy_time_series
 
@@ -61,9 +62,11 @@ def main(cfg: DictConfig):
 
         symp_inputs = reference_rollout[:-1].to(device)
         errors = symplectic_error(
-            map_fn=model,
-            z=symp_inputs,
-            q_dim=experiment.system.q_dim
+            map_jacobian(
+                map_fn=model,
+                z=symp_inputs,
+            ),
+            q_dim=reference_experiment.system.q_dim
         )
 
         print(f"symplectic error for {run_name} min,max: ", errors.min().item(), errors.max().item())

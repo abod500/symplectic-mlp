@@ -1,13 +1,6 @@
 runs:
-  # - ho_mlp_mse
-  # - ho_residual_mlp
-  # - ho_mlp_symplec
-  # - ho_residual_mlp_symplectic
-  # - ho_resid_mlp_symplec_weight10
-  # - ho_resid_mlp_symplec_weight01
-  # - ho_resid_mlp_symplec_stride64
-  - ob_mlp_symplectic_epochs50_stride10
-  # - ob_mlp_mse  
+  - harmonic_oscillator_residual_mlp_loss-symplectic__trainer.accelerator-cpu
+  - harmonic_oscillator_residual_mlp_trainer.accelerator-cpu
 
 checkpoint: best
 outputs_dir: outputs
