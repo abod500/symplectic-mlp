@@ -5,20 +5,68 @@ import torch
 from torch import Tensor
 from pathlib import Path
 
+# Validated colorblind-safe categorical palette (fixed hue order -- never cycled
+# past its assigned slot). See dataviz skill references/palette.md.
+CATEGORICAL_COLORS = [
+    "#2a78d6",  # blue
+    "#eb6834",  # orange
+    "#1baf7a",  # aqua
+    "#eda100",  # yellow
+    "#e87ba4",  # magenta
+    "#008300",  # green
+    "#4a3aa7",  # violet
+    "#e34948",  # red
+]
+
+SURFACE = "#fcfcfb"
+TEXT_PRIMARY = "#0b0b0b"
+TEXT_MUTED = "#898781"
+GRIDLINE = "#e1e0d9"
+BASELINE = "#c3c2b7"
+
 
 def _configure_plot() -> None:
-    sns.set_theme(style="whitegrid", context="notebook", palette="colorblind")
+    sns.set_theme(style="white", context="notebook")
+    sns.set_palette(CATEGORICAL_COLORS)
     plt.rcParams.update({
+        "figure.facecolor": SURFACE,
+        "axes.facecolor": SURFACE,
+        "axes.edgecolor": BASELINE,
+        "axes.labelcolor": TEXT_PRIMARY,
         "axes.titleweight": "bold",
-        "axes.labelweight": "bold",
-        "grid.alpha": 0.25,
-        "legend.frameon": True,
+        "axes.titlesize": 12,
+        "axes.labelweight": "normal",
+        "text.color": TEXT_PRIMARY,
+        "xtick.color": TEXT_MUTED,
+        "ytick.color": TEXT_MUTED,
+        "axes.grid": True,
+        "axes.grid.axis": "y",
+        "grid.color": GRIDLINE,
+        "grid.linewidth": 0.8,
+        "grid.alpha": 1.0,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "legend.frameon": False,
+        "legend.fontsize": 9,
+        "lines.linewidth": 2,
         "figure.dpi": 120,
     })
 
 
 def _as_numpy(values: Tensor):
     return values.detach().cpu().numpy()
+
+
+def _place_legend(ax, ncol: int = 1):
+    """Legend outside the axes so long run labels never cover the data."""
+    return ax.legend(
+        loc="upper left",
+        bbox_to_anchor=(1.02, 1.0),
+        borderaxespad=0.0,
+        handlelength=1.4,
+        labelspacing=0.4,
+        ncol=ncol,
+    )
 
 
 _configure_plot()
@@ -64,7 +112,7 @@ def plot_symplectic_error(
         sns.lineplot(x=time, y=error, ax=ax, label=name, linewidth=2)
 
     ax.set(xlabel="Time", ylabel="Symplectic error", title="Symplectic error over time")
-    ax.legend(title="Method")
+    _place_legend(ax)
 
     fig.tight_layout()
 
@@ -87,7 +135,7 @@ def plot_rollout_time_series(
             sns.lineplot(x=time, y=_as_numpy(prediction[:, 0]), ax=ax, label=name, linewidth=2)
 
         ax.set(xlabel="Time", ylabel="q", title="Rollout comparison")
-        ax.legend(title="Trajectory")
+        _place_legend(ax)
 
         fig.tight_layout()
 
@@ -101,27 +149,50 @@ def plot_rollout_time_series(
                          ax=ax, label=name, linewidth=2)
 
         ax.set(xlabel="q1", ylabel="q2", title="Configuration-space rollout")
-        ax.legend(title="Trajectory")
+        _place_legend(ax)
         ax.set_aspect("equal", adjustable="datalim")
 
         fig.tight_layout()
 
     return fig, ax
 
-def plot_configuration_space(trajectory: Tensor):
+def plot_configuration_space(trajectory: Tensor, q_dim: int | None = None):
+    """2D position-space plot, one line per body.
+
+    `trajectory` holds [q, p] concatenated along the last dim; `q_dim` defaults
+    to half of it (true for every system here, since state_dim == 2 * q_dim).
+    q itself is treated as `n_bodies` stacked (x, y) pairs.
+    """
     trajectory = trajectory.detach().cpu()
 
-    q = trajectory[:, :2]
+    if q_dim is None:
+        q_dim = trajectory.shape[-1] // 2
+
+    q = trajectory[:, :q_dim]
+    n_bodies = q_dim // 2
 
     fig, ax = plt.subplots(figsize=(6, 6))
-    sns.lineplot(x=_as_numpy(q[:, 0]), y=_as_numpy(q[:, 1]), ax=ax,
-                 label="Trajectory", linewidth=2)
-    sns.scatterplot(x=[q[0, 0].item()], y=[q[0, 1].item()], ax=ax,
-                    color="tab:green", label="Start", s=70, zorder=3)
+
+    for body in range(n_bodies):
+        qx = _as_numpy(q[:, 2 * body])
+        qy = _as_numpy(q[:, 2 * body + 1])
+        label = f"Body {body}" if n_bodies > 1 else "Trajectory"
+
+        line = sns.lineplot(x=qx, y=qy, ax=ax, label=label, linewidth=2)
+        color = line.get_lines()[-1].get_color()
+
+        ax.scatter(
+            qx[0], qy[0], color=color, s=60, zorder=3,
+            edgecolor=SURFACE, linewidth=0.8, label="_nolegend_",
+        )
 
     ax.set(xlabel="q1", ylabel="q2", title="Configuration space")
     ax.set_aspect("equal", adjustable="datalim")
-    ax.legend(title="Path")
+
+    if n_bodies > 1:
+        _place_legend(ax)
+    else:
+        ax.get_legend().remove()
 
     fig.tight_layout()
 
@@ -164,7 +235,7 @@ def plot_all_energies_time_series(
     sns.lineplot(x=time, y=energy_components[1], ax=axes[0], label="Potential", linewidth=1.8)
     sns.lineplot(x=time, y=energy_components[2], ax=axes[0], label="Kinetic", linewidth=1.8)
     axes[0].set_title("Reference")
-    axes[0].legend(title="Energy")
+    axes[0].legend()
 
     for axis, (name, trajectory) in zip(axes[1:], trajectories.items()):
         trajectory = trajectory.detach().cpu()
@@ -181,7 +252,7 @@ def plot_all_energies_time_series(
             ax=axis, label="Kinetic", linewidth=1.8,
         )
         axis.set_title(name)
-        axis.legend(title="Energy")
+        axis.legend()
 
     energy_min = min(component.min() for component in energy_components)
     energy_max = max(component.max() for component in energy_components)
@@ -189,7 +260,6 @@ def plot_all_energies_time_series(
     for axis in axes:
         axis.set_ylabel("Energy")
         axis.set_ylim(energy_min - padding, energy_max + padding)
-        axis.grid(True, alpha=0.25)
     axes[-1].set_xlabel("Time")
     fig.tight_layout()
 
@@ -225,7 +295,7 @@ def plot_energy_time_series(
         sns.lineplot(x=time, y=_as_numpy(total_energy), ax=ax, label=name, linewidth=2)
 
     ax.set(xlabel="Time", ylabel="Total energy", title="Total energy over time")
-    ax.legend(title="Trajectory")
+    _place_legend(ax)
     fig.tight_layout()
 
     return fig, ax
@@ -269,14 +339,16 @@ def plot_phase_space_gif(
     q_pad = 0.05 * (q_max - q_min + 1e-12)
     p_pad = 0.05 * (p_max - p_min + 1e-12)
 
-    fig, ax = plt.subplots()
+    fig, ax = plt.subplots(figsize=(7.5, 5.5))
+    # Reserve the right margin up front so the outside legend has a fixed spot in
+    # every frame -- animation.save can't recompute a tight bbox per frame.
+    fig.subplots_adjust(right=0.72)
 
     ax.set_xlim((q_min - q_pad).item(), (q_max + q_pad).item())
     ax.set_ylim((p_min - p_pad).item(), (p_max + p_pad).item())
     ax.set_xlabel("q")
     ax.set_ylabel("p")
     ax.set_title("Phase-space rollout")
-    ax.legend().remove() if ax.get_legend() is not None else None
 
     # Reference artists
     if trail:
@@ -292,7 +364,7 @@ def plot_phase_space_gif(
 
     ref_point, = ax.plot(
         [], [], marker="o", linestyle="None", color=ref_line.get_color(),
-        markersize=6, label="VV reference",
+        markersize=6, label="_nolegend_",
     )
 
     # Prediction artists
@@ -313,22 +385,22 @@ def plot_phase_space_gif(
 
         point, = ax.plot(
             [], [], marker="o", linestyle="None", color=line.get_color(),
-            markersize=3.5, label=f"{name} current",
+            markersize=3.5, label="_nolegend_",
         )
 
         pred_lines[name] = line
         pred_points[name] = point
 
     ax.legend(
+        loc="upper left",
+        bbox_to_anchor=(1.02, 1.0),
         fontsize=7,
         handlelength=1.2,
         handletextpad=0.35,
-        labelspacing=0.2,
-        borderpad=0.25,
-        borderaxespad=0.35,
+        labelspacing=0.3,
+        borderaxespad=0.0,
         markerscale=0.75,
     )
-    fig.tight_layout()
 
     def init():
         if trail:

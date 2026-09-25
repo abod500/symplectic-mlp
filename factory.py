@@ -102,11 +102,10 @@ def build_trainer(cfg) -> L.Trainer:
 
 
 def load_experiment(
-        run_name: str,
-        outputs_dir: str = "outputs",
+        run_dir: str | Path,
         checkpoint_name: str = "best",
 ):
-    run_dir = Path(outputs_dir) / run_name
+    run_dir = Path(run_dir)
 
     config_path = run_dir / ".hydra" / "config.yaml"
     checkpoint_path = run_dir / "checkpoints" / f"{checkpoint_name}.ckpt"

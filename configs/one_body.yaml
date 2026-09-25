@@ -21,7 +21,7 @@ trajectory:
   train_fraction: 0.8
 
 
-run_name: '${hydra:runtime.choices.system}_${hydra:runtime.choices.model}__${hydra:job.override_dirname}'
+run_name: '${hydra:runtime.choices.system}/${hydra:runtime.choices.model}/${hydra:job.override_dirname}'
 hydra:
   run:
     dir: outputs/${run_name}
@@ -29,8 +29,8 @@ hydra:
   job:
     config:
       override_dirname:
-        kv_sep: "-"
-        item_sep: "__"
+        kv_sep: "="
+        item_sep: "/"
         exclude_keys:
           - run_name
           - system

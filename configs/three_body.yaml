@@ -1,0 +1,54 @@
+defaults:
+  - system: three_body
+  - model: residual_mlp
+  - metrics: mse
+  - loss: mse
+  - training: default
+  - trainer: default
+  - _self_
+
+seed: 42
+
+trajectory:
+  dt: 0.001
+  n_steps: 10000
+  stride: 1
+  # Lagrange's equilateral-triangle solution: three equal masses (g=m=1) at the
+  # vertices of a unit-side triangle, moving so the triangle rigidly rotates
+  # about the (stationary) center of mass -- a closed, periodic orbit with
+  # period 2*pi/sqrt(3) ~= 3.628. Layout: [x0,y0,x1,y1,x2,y2, px0,py0,px1,py1,px2,py2].
+  z0:
+    - 0.0
+    - 0.5773502691896258
+    - -0.5
+    - -0.28867513459481287
+    - 0.5
+    - -0.28867513459481287
+    - -1.0
+    - 0.0
+    - 0.5
+    - -0.8660254037844387
+    - 0.5
+    - 0.8660254037844387
+
+  train_fraction: 0.8
+
+evaluation:
+  enabled: true
+  plot: true
+
+
+run_name: '${hydra:runtime.choices.system}/${hydra:runtime.choices.model}/${hydra:job.override_dirname}'
+hydra:
+  run:
+    dir: outputs/${run_name}
+
+  job:
+    config:
+      override_dirname:
+        kv_sep: "="
+        item_sep: "/"
+        exclude_keys:
+          - run_name
+          - system
+          - model

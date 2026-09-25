@@ -1,0 +1,7 @@
+_target_: symplectic_mlp.systems.three_body.ThreeBody
+
+g: 1.0
+masses:
+  - 1.0
+  - 1.0
+  - 1.0
