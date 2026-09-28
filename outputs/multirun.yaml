@@ -1,0 +1,233 @@
+hydra:
+  run:
+    dir: outputs/${run_name}
+  sweep:
+    dir: outputs
+    subdir: ${run_name}
+  launcher:
+    _target_: hydra._internal.core_plugins.basic_launcher.BasicLauncher
+  sweeper:
+    _target_: hydra._internal.core_plugins.basic_sweeper.BasicSweeper
+    max_batch_size: null
+    params: null
+  help:
+    app_name: ${hydra.job.name}
+    header: '${hydra.help.app_name} is powered by Hydra.
+
+      '
+    footer: 'Powered by Hydra (https://hydra.cc)
+
+      Use --hydra-help to view Hydra specific help
+
+      '
+    template: '${hydra.help.header}
+
+      == Configuration groups ==
+
+      Compose your configuration from those groups (group=option)
+
+
+      $APP_CONFIG_GROUPS
+
+
+      == Config ==
+
+      Override anything in the config (foo.bar=value)
+
+
+      $CONFIG
+
+
+      ${hydra.help.footer}
+
+      '
+  hydra_help:
+    template: 'Hydra (${hydra.runtime.version})
+
+      See https://hydra.cc for more info.
+
+
+      == Flags ==
+
+      $FLAGS_HELP
+
+
+      == Configuration groups ==
+
+      Compose your configuration from those groups (For example, append hydra/job_logging=disabled
+      to command line)
+
+
+      $HYDRA_CONFIG_GROUPS
+
+
+      Use ''--cfg hydra'' to Show the Hydra config.
+
+      '
+    hydra_help: ???
+  hydra_logging:
+    version: 1
+    formatters:
+      simple:
+        format: '[%(asctime)s][HYDRA] %(message)s'
+    handlers:
+      console:
+        class: logging.StreamHandler
+        formatter: simple
+        stream: ext://sys.stdout
+    root:
+      level: INFO
+      handlers:
+      - console
+    loggers:
+      logging_example:
+        level: DEBUG
+    disable_existing_loggers: false
+  job_logging:
+    version: 1
+    formatters:
+      simple:
+        format: '[%(asctime)s][%(name)s][%(levelname)s] - %(message)s'
+    handlers:
+      console:
+        class: logging.StreamHandler
+        formatter: simple
+        stream: ext://sys.stdout
+      file:
+        class: logging.FileHandler
+        formatter: simple
+        filename: ${hydra.runtime.output_dir}/${hydra.job.name}.log
+    root:
+      level: INFO
+      handlers:
+      - console
+      - file
+    disable_existing_loggers: false
+  env: {}
+  mode: MULTIRUN
+  searchpath: []
+  callbacks: {}
+  output_subdir: .hydra
+  overrides:
+    hydra:
+    - hydra.mode=MULTIRUN
+    task:
+    - module=symplectic_estimation_loss
+    - augmentation=planar_rotation
+    - trajectory.stride=100
+    - metrics.options.symplectic_estimation.n_probes=100
+    - loss.weight=10
+  job:
+    name: train
+    chdir: null
+    override_dirname: augmentation=planar_rotation/loss.weight=10/metrics.options.symplectic_estimation.n_probes=100/module=symplectic_estimation_loss/trajectory.stride=100
+    id: ???
+    num: ???
+    config_name: three_body
+    env_set: {}
+    env_copy: []
+    config:
+      override_dirname:
+        kv_sep: '='
+        item_sep: /
+        exclude_keys:
+        - run_name
+        - system
+        - model
+  runtime:
+    version: 1.3.7
+    version_base: '1.3'
+    cwd: /media/abdalla-abdelwahed/university_stuff/research/symplectic_mlp
+    config_sources:
+    - path: hydra.conf
+      schema: pkg
+      provider: hydra
+    - path: /media/abdalla-abdelwahed/university_stuff/research/symplectic_mlp/configs
+      schema: file
+      provider: main
+    - path: ''
+      schema: structured
+      provider: schema
+    output_dir: ???
+    choices:
+      trainer: default
+      training: default
+      augmentation: planar_rotation
+      module: symplectic_estimation_loss
+      loss: symplectic_estimation
+      metrics: symplectic_estimation
+      model: residual_mlp
+      system: three_body
+      hydra/env: default
+      hydra/callbacks: null
+      hydra/job_logging: default
+      hydra/hydra_logging: default
+      hydra/hydra_help: default
+      hydra/help: default
+      hydra/sweeper: basic
+      hydra/launcher: basic
+      hydra/output: default
+  verbose: false
+system:
+  _target_: symplectic_mlp.systems.three_body.ThreeBody
+  g: 1.0
+  masses:
+  - 1.0
+  - 1.0
+  - 1.0
+model:
+  _target_: symplectic_mlp.models.residual_mlp.ResidualMLP
+  hidden_dim: 128
+  n_hidden_layers: 3
+metrics:
+  names:
+  - mse
+  - symplectic_estimation
+  options:
+    symplectic_estimation:
+      n_probes: 100
+      distribution: gaussian
+loss:
+  regularizer: symplectic_estimation
+  weight: 10
+module:
+  _target_: symplectic_mlp.modules.dynamics_module.DynamicsModule
+augmentation:
+  _target_: symplectic_mlp.data.augmentations.RandomPlanarRotation
+training:
+  learning_rate: 0.001
+  step_size: 10000
+  gamma: 0.7
+  batch_size: 8
+trainer:
+  accelerator: gpu
+  devices: 1
+  max_epochs: 20
+  log_every_n_steps: 1
+  enable_checkpointing: false
+  precision: 32-true
+seed: 42
+wandb:
+  project: symplectic-mlp
+trajectory:
+  dt: 0.0001
+  n_steps: 100000
+  stride: 100
+  z0:
+  - 0.5773502692
+  - 0.0
+  - -0.2886751346
+  - 0.5
+  - -0.2886751346
+  - -0.5
+  - 0.0
+  - 1.0
+  - -0.8660254038
+  - -0.5
+  - 0.8660254038
+  - -0.5
+  train_fraction: 0.8
+evaluation:
+  enabled: true
+  plot: true
+run_name: ${hydra:runtime.choices.system}/${hydra:runtime.choices.model}/${hydra:job.override_dirname}

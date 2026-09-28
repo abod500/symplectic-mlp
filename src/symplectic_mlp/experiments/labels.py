@@ -19,10 +19,13 @@ VALUE_ALIASES = {
     "symplectic_mse": "sym-mse",
     "harmonic_oscillator": "harm-osc",
     "residual_mlp": "res-mlp",
+    "symplectic_estimation_loss": "symp_est",
+    "symplectic_loss": "symp_full",
+    "default": "mse",
 }
 
 
-def _format_value(value) -> str:
+def format_value(value) -> str:
     return VALUE_ALIASES.get(str(value), str(value))
 
 
@@ -64,12 +67,22 @@ def short_label(run: RunRecord, keys: list[str]) -> str:
     for key, short in short_names.items():
         short_names[key] = KEY_ALIASES.get(short, short)
 
-    return ", ".join(f"{short_names[key]}={_format_value(run.config.get(key))}" for key in keys)
+    return ", ".join(f"{short_names[key]}={format_value(run.config.get(key))}" for key in keys)
 
 
-def label_runs(runs: list[RunRecord], ignore: set[str] | None = None) -> list[str]:
-    """Short, human-readable labels for `runs`, built only from what varies between them."""
-    keys = varying_keys(runs, ignore=ignore)
+def label_runs(
+    runs: list[RunRecord],
+    ignore: set[str] | None = None,
+    keys: list[str] | None = None,
+) -> list[str]:
+    """Short, human-readable labels for `runs`.
+
+    By default, built only from config keys that vary between `runs`. Pass `keys`
+    to label on an explicit set of keys instead (e.g. the select filters being
+    compared), ignoring any other incidental differences between the runs.
+    """
+    if keys is None:
+        keys = varying_keys(runs, ignore=ignore)
     labels = [short_label(run, keys) for run in runs]
 
     counts: dict[str, int] = {}

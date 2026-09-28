@@ -1,0 +1,8 @@
+# @package _global_
+defaults:
+  - /model: residual_mlp
+  - /metrics: mse
+  - /loss: mse
+
+module:
+  _target_: symplectic_mlp.modules.dynamics_module.DynamicsModule

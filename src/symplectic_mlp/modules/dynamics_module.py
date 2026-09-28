@@ -1,9 +1,13 @@
+from typing import Optional
+
 import lightning as L
 import torch
+import torch.nn as nn
 
-from symplectic_mlp.losses.data_loss import mse_loss
-from symplectic_mlp.losses.symplectic_loss import symplectic_loss
+from torch import Tensor
+
 from symplectic_mlp.metrics.collection import compute_metrics
+
 
 class DynamicsModule(L.LightningModule):
     def __init__(
@@ -17,6 +21,7 @@ class DynamicsModule(L.LightningModule):
             metrics_options: dict,
             step_size: int,
             gamma: float,
+            augmentation: Optional[nn.Module] = None,
     ):
         super().__init__()
 
@@ -29,44 +34,17 @@ class DynamicsModule(L.LightningModule):
         self.gamma = gamma
         self.metrics_names = metrics_names
         self.metrics_options = metrics_options
+        self.augmentation = augmentation
 
     def forward(self, z):
         return self.model(z)
 
     def training_step(self, batch, batch_idx):
-        x, y = batch
+        x, y = self._prepare_batch(batch, augment=True)
         prediction = self(x)
 
-        metrics = self._compute_metrics(
-            x=x,
-            prediction=prediction,
-            target=y
-        )
-
-        data_loss = metrics["mse"]
-        total_loss = data_loss
-
-        if self.regularizer is not None:
-            reg_loss = metrics[self.regularizer]
-            total_loss = data_loss + self.weight * reg_loss
-
-
-        for name in self.metrics_names:
-            self.log(
-                f"train/{name}",
-                metrics[name],
-                on_step=False,
-                on_epoch=True,
-                prog_bar=(name == "mse"),
-                batch_size=x.shape[0],
-            )
-        self.log(
-            'train/total_loss',
-            total_loss,
-            prog_bar=True,
-            on_step=False,
-            on_epoch=True
-        )
+        metrics = self._compute_metrics(x, prediction, y)
+        total_loss = self._log_metrics("train", metrics, batch_size=x.shape[0])
 
         current_lr = self.optimizers().param_groups[0]["lr"]
         self.log(
@@ -78,40 +56,11 @@ class DynamicsModule(L.LightningModule):
         return total_loss
 
     def validation_step(self, batch, batch_idx):
-        x, y = batch
+        x, y = self._prepare_batch(batch, augment=False)
         prediction = self(x)
 
-        metrics = self._compute_metrics(
-            x=x,
-            prediction=prediction,
-            target=y
-        )
-        data_loss = metrics["mse"]
-        total_loss = data_loss
-
-        if self.regularizer is not None:
-            reg_loss = metrics[self.regularizer]
-            total_loss = data_loss + self.weight * reg_loss
-
-        for name in self.metrics_names:
-            self.log(
-                f"val/{name}",
-                metrics[name],
-                on_step=False,
-                on_epoch=True,
-                prog_bar=(name == "mse"),
-                batch_size=x.shape[0],
-            )
-
-        self.log(
-            f"val/total_loss",
-            total_loss,
-            on_step=False,
-            on_epoch=True,
-            prog_bar=True,
-            batch_size=x.shape[0],
-        )
-        return metrics["mse"]
+        metrics = self._compute_metrics(x, prediction, y)
+        return self._log_metrics("val", metrics, batch_size=x.shape[0])
 
     def configure_optimizers(self):
         optimizer = torch.optim.Adam(
@@ -133,6 +82,13 @@ class DynamicsModule(L.LightningModule):
             },
         }
 
+    def _prepare_batch(self, batch, augment: bool) -> tuple[Tensor, Tensor]:
+        x, y = batch
+        if augment and self.augmentation is not None:
+            x, y = self.augmentation(x, y)
+
+        return (x, y)
+
     def _compute_metrics(self, x, prediction, target):
         names = list(self.metrics_names)
         if (
@@ -141,8 +97,7 @@ class DynamicsModule(L.LightningModule):
         ):
             names.append("symplectic_mse")
 
-
-        metrics = compute_metrics(
+        return compute_metrics(
             metric_names=names,
             model=self.model,
             x=x,
@@ -151,4 +106,30 @@ class DynamicsModule(L.LightningModule):
             q_dim=self.q_dim,
             metric_options=self.metrics_options
         )
-        return metrics
+
+    def _log_metrics(self, split: str, metrics: dict, batch_size: int) -> Tensor:
+        total_loss = metrics["mse"]
+
+        if self.regularizer is not None:
+            total_loss = total_loss + self.weight * metrics[self.regularizer]
+
+        for name in self.metrics_names:
+            self.log(
+                f"{split}/{name}",
+                metrics[name],
+                on_step=False,
+                on_epoch=True,
+                prog_bar=(name == "mse"),
+                batch_size=batch_size,
+            )
+
+        self.log(
+            f"{split}/total_loss",
+            total_loss,
+            on_step=False,
+            on_epoch=True,
+            prog_bar=True,
+            batch_size=batch_size,
+        )
+
+        return total_loss

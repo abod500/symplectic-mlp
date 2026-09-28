@@ -1,8 +1,9 @@
 import hydra
 import lightning as L
+import wandb
 from omegaconf import DictConfig
 
-from factory import build_experiment, build_trainer
+from symplectic_mlp.factory import build_experiment, build_trainer
 
 @hydra.main(
     version_base=None,
@@ -16,7 +17,13 @@ def main(cfg: DictConfig):
 
     trainer = build_trainer(cfg)
 
-    trainer.fit(experiment.module, datamodule=experiment.datamodule)
+    try:
+        trainer.fit(experiment.module, datamodule=experiment.datamodule)
+    finally:
+        # Each Hydra multirun job shares this process, and wandb.init() is a
+        # process-wide singleton -- without an explicit finish, the next
+        # job's WandbLogger would silently reuse (and pollute) this run.
+        wandb.finish()
 
 
 if __name__ == "__main__":

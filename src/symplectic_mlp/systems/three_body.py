@@ -31,35 +31,30 @@ class ThreeBody:
     def mass(self) -> Tensor:
         # Repeated per coordinate (x, y) so it broadcasts elementwise against
         # p/q of shape (..., q_dim), matching how the integrator uses it.
-        return torch.repeat_interleave(torch.tensor(list(self.masses), dtype=torch.float32), 2)
+        return torch.repeat_interleave(torch.tensor(self.masses, dtype=torch.float32), 2)
 
-    def _positions(self, q: Tensor) -> Tensor:
-        return q.reshape(*q.shape[:-1], self.n_bodies, 2)
-
-    def _pairwise(self, q: Tensor):
-        positions = self._positions(q)
-        masses = torch.tensor(list(self.masses), dtype=q.dtype, device=q.device)
+    def potential_energy(self, q: Tensor) -> Tensor:
+        positions = q.reshape(*q.shape[:-1], self.n_bodies, 2)
+        masses = torch.tensor(self.masses, dtype=q.dtype, device=q.device)
 
         diff = positions.unsqueeze(-2) - positions.unsqueeze(-3)  # [..., i, j, :] = q_i - q_j
         dist = torch.linalg.vector_norm(diff, dim=-1).clamp_min(self.eps)
         pair_mass = masses.unsqueeze(-1) * masses.unsqueeze(-2)  # [..., i, j]
 
-        return diff, dist, pair_mass
-
-    def potential_energy(self, q: Tensor) -> Tensor:
-        _, dist, pair_mass = self._pairwise(q)
-
-        pairwise_potential = -self.g * pair_mass / dist
         upper = torch.triu(torch.ones_like(dist, dtype=torch.bool), diagonal=1)
-        total = pairwise_potential.masked_fill(~upper, 0.0).sum(dim=(-2, -1))
+        pairwise_potential = (-self.g * pair_mass / dist).masked_fill(~upper, 0.0)
 
-        return total.unsqueeze(-1)
+        return pairwise_potential.sum(dim=(-2, -1)).unsqueeze(-1)
 
     def force(self, q: Tensor) -> Tensor:
-        diff, dist, pair_mass = self._pairwise(q)
+        positions = q.reshape(*q.shape[:-1], self.n_bodies, 2)
+        masses = torch.tensor(self.masses, dtype=q.dtype, device=q.device)
+
+        diff = positions.unsqueeze(-2) - positions.unsqueeze(-3)  # [..., i, j, :] = q_i - q_j
+        dist = torch.linalg.vector_norm(diff, dim=-1).clamp_min(self.eps)
+        pair_mass = masses.unsqueeze(-1) * masses.unsqueeze(-2)  # [..., i, j]
 
         coeff = self.g * pair_mass / dist.pow(3)
-        force_on_i_from_j = -coeff.unsqueeze(-1) * diff  # diagonal (i == j) is exactly zero
-        force_per_body = force_on_i_from_j.sum(dim=-2)
+        force_per_body = (-coeff.unsqueeze(-1) * diff).sum(dim=-2)  # diagonal (i == j) is exactly zero
 
         return force_per_body.reshape(*q.shape[:-1], self.q_dim)

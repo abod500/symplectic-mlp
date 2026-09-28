@@ -1,0 +1,4 @@
+- module=symplectic_loss
+- augmentation=planar_rotation
+- trajectory.stride=100
+- model.n_hidden_layers=6

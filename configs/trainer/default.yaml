@@ -5,3 +5,9 @@ max_epochs: 20
 log_every_n_steps: 1
 
 enable_checkpointing: false
+
+# Lightning Trainer precision. "32-true" (default) matches the float32 used
+# everywhere else in the pipeline (trajectory generation, integrators).
+# "16-mixed" / "bf16-mixed" / "64-true" are also valid -- override per run,
+# e.g. `trainer.precision=bf16-mixed`.
+precision: "32-true"

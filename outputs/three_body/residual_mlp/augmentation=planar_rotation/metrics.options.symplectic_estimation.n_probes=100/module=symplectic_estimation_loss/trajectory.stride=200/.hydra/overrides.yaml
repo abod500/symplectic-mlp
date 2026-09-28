@@ -1,0 +1,4 @@
+- module=symplectic_estimation_loss
+- augmentation=planar_rotation
+- trajectory.stride=200
+- metrics.options.symplectic_estimation.n_probes=100

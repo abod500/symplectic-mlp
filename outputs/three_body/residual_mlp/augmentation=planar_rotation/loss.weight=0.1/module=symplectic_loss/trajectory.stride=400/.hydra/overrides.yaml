@@ -1,0 +1,4 @@
+- module=symplectic_loss
+- augmentation=planar_rotation
+- trajectory.stride=400
+- loss.weight=0.1

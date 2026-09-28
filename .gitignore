@@ -5,3 +5,8 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# wandb
+wandb/
+wandb-summary.json
+wandb-metadata.json

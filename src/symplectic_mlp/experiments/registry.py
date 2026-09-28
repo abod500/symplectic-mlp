@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 from omegaconf import OmegaConf
 
 
@@ -43,18 +44,17 @@ class RunRecord:
 
     @property
     def system(self) -> str | None:
-        return self.config.get("system")
+        return self.get("system")
 
     @property
     def model(self) -> str | None:
-        return self.config.get("model")
+        return self.get("model")
 
     @property
     def metrics_path(self) -> Path:
         return self.run_dir / "logs" / "metrics.csv"
 
-    def metrics(self):
-        import pandas as pd
+    def metrics(self) -> pd.DataFrame:
         return pd.read_csv(self.metrics_path)
 
     def get(self, key: str, default=None):
@@ -81,8 +81,13 @@ def discover_runs(root: str | Path = "outputs") -> list[RunRecord]:
         hydra_yaml_path = hydra_dir / "hydra.yaml"
         if hydra_yaml_path.exists():
             choices = OmegaConf.load(hydra_yaml_path).hydra.runtime.choices
-            flat_config["system"] = choices.get("system")
-            flat_config["model"] = choices.get("model")
+            # Config group choices (e.g. loss=symplectic_mse) select the group's name, not
+            # its resolved contents, so expose each top-level group's choice directly --
+            # this is what lets `select: {loss: [...]}` work like `select: {system: ...}`.
+            for group, choice in choices.items():
+                if group.startswith("hydra/"):
+                    continue
+                flat_config[group] = choice
 
         overrides = _parse_overrides(hydra_dir / "overrides.yaml")
 
@@ -102,9 +107,22 @@ class RunRegistry:
         return cls(discover_runs(root))
 
     def select(self, **filters: Any) -> list[RunRecord]:
+        _missing = object()
+
+        def matches(actual: Any, wanted: Any) -> bool:
+            # A run whose config doesn't have this key at all (e.g. a
+            # symplectic_loss run has no metrics.options.symplectic_estimation.*
+            # keys) isn't excluded by a filter on that key -- it's simply not
+            # applicable to that run, not a mismatch.
+            if actual is _missing:
+                return True
+            if isinstance(wanted, (list, tuple)):
+                return actual in wanted
+            return actual == wanted
+
         return [
             run for run in self.runs
-            if all(run.config.get(key) == value for key, value in filters.items())
+            if all(matches(run.config.get(key, _missing), value) for key, value in filters.items())
         ]
 
     def tree(self) -> dict:

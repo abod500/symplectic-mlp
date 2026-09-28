@@ -1,0 +1,43 @@
+system:
+  _target_: symplectic_mlp.systems.harmonic_oscillator.HarmonicOscillator
+  mass: 1.0
+  spring_constant: 1.0
+model:
+  _target_: symplectic_mlp.models.residual_mlp.ResidualMLP
+  hidden_dim: 128
+  n_hidden_layers: 3
+metrics:
+  names:
+  - mse
+  - volume
+  - symplectic_mse
+  options: {}
+loss:
+  regularizer: symplectic_mse
+  weight: 1.0
+training:
+  learning_rate: 0.001
+  step_size: 10000
+  gamma: 0.7
+  batch_size: 8
+trainer:
+  accelerator: gpu
+  devices: 1
+  max_epochs: 20
+  log_every_n_steps: 1
+  enable_checkpointing: false
+seed: 42
+wandb:
+  project: symplectic-mlp
+trajectory:
+  dt: 0.001
+  n_steps: 10000
+  stride: 10
+  z0:
+  - 1.0
+  - 0.0
+  train_fraction: 0.8
+evaluation:
+  enabled: true
+  plot: true
+run_name: ${hydra:runtime.choices.system}/${hydra:runtime.choices.model}/${hydra:job.override_dirname}

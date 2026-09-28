@@ -1,0 +1,27 @@
+select:
+  system: three_body
+  module:
+  - action
+  - symplectic_loss
+  - default
+  trajectory.stride:
+  - 100
+  - 200
+  - 400
+  loss.weight:
+  - 0
+  - 1
+  model.n_hidden_layers: 3
+label_ignore:
+- loss.weight
+- model.n_hidden_layers
+- metrics.options.symplectic_estimation.n_probes
+checkpoint: last
+outputs_dir: outputs
+device: cpu
+rollout:
+  n_steps: 300000
+  n_fixed_point_iters: 3
+  fixed_point_mixing: 0.7
+  fixed_point_tol: null
+  initial_guess_run: /media/abdalla-abdelwahed/university_stuff/research/symplectic_mlp/outputs/three_body/residual_mlp/augmentation=planar_rotation/module=default

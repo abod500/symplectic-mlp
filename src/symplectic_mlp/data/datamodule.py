@@ -1,12 +1,16 @@
+from pathlib import Path
+
 import lightning as L
 from torch.utils.data import DataLoader, Subset
 
 from symplectic_mlp.data.trajectory import TrajectoryGenerator
+from symplectic_mlp.data.trajectory_cache import load_or_generate_trajectory
 from symplectic_mlp.data.trajectory_dataset import TrajectoryDataset
 
 class TrajectoryDataModule(L.LightningDataModule):
     def __init__(
             self,
+            system,
             integrator,
             z0,
             dt: float,
@@ -15,9 +19,11 @@ class TrajectoryDataModule(L.LightningDataModule):
             batch_size: int,
             train_fraction: float = 0.8,
             num_workers: int = 0,
+            cache_dir: str | Path | None = None,
     ):
         super().__init__()
 
+        self.system = system
         self.integrator = integrator
         self.z0 = z0
         self.dt = dt
@@ -26,6 +32,7 @@ class TrajectoryDataModule(L.LightningDataModule):
         self.batch_size = batch_size
         self.train_fraction = train_fraction
         self.num_workers = num_workers
+        self.cache_dir = cache_dir
 
 
     def setup(self, stage=None):
@@ -33,7 +40,19 @@ class TrajectoryDataModule(L.LightningDataModule):
             integrator=self.integrator,
             n_steps=self.n_steps
         )
-        trajectory = generator.generate(self.z0)
+
+        if self.cache_dir is None:
+            trajectory = generator.generate(self.z0)
+        else:
+            trajectory = load_or_generate_trajectory(
+                self.cache_dir,
+                lambda: generator.generate(self.z0),
+                system=self.system,
+                dt=self.dt,
+                n_steps=self.n_steps,
+                z0=self.z0,
+            )
+
         dataset = TrajectoryDataset(
             trajectory=trajectory,
             stride=self.stride

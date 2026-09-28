@@ -1,5 +1,7 @@
 import matplotlib.pyplot as plt
+import pandas as pd
 from matplotlib.animation import FuncAnimation, PillowWriter
+from matplotlib.colors import to_hex
 import seaborn as sns
 import torch
 from torch import Tensor
@@ -18,11 +20,52 @@ CATEGORICAL_COLORS = [
     "#e34948",  # red
 ]
 
+
+def _hue_ramp(base_hex: str, n: int) -> list[str]:
+    """`n` light->dark steps of a single hue, ending at `base_hex` itself."""
+    if n == 1:
+        return [base_hex]
+    # light_palette blends near-white -> base_hex; drop the palest couple of
+    # steps so even the lightest shade still reads against the chart surface.
+    ramp = sns.light_palette(base_hex, n_colors=n + 2)
+    return [to_hex(c) for c in ramp[2:]]
+
+
+def sweep_colors(hue_values: list, shade_values: list) -> list[str]:
+    """Hex color per series, aligned by index, from two independent sweep
+    dimensions instead of one flat 8-color cycle.
+
+    `hue_values[i]` is nominal identity -- which fixed-order hue family a
+    series belongs to (e.g. loss type). `shade_values[i]` is ordinal position
+    within that family, light->dark (e.g. stride). So a pair like
+    (loss, stride) gets both a hue and a gradient, each carrying one variable.
+    """
+    unique_hues = sorted(set(hue_values), key=str)
+    # A run without this sweep dimension at all (e.g. n_probes on a
+    # symplectic_loss run) reports it as None, which plain sorted() can't
+    # compare against an int/float/str shade value -- order those first
+    # instead of raising.
+    unique_shades = sorted(set(shade_values), key=lambda v: (v is None, v if v is not None else ""))
+
+    ramps = {
+        hue: _hue_ramp(CATEGORICAL_COLORS[i % len(CATEGORICAL_COLORS)], len(unique_shades))
+        for i, hue in enumerate(unique_hues)
+    }
+    shade_index = {value: i for i, value in enumerate(unique_shades)}
+
+    return [ramps[hue][shade_index[shade]] for hue, shade in zip(hue_values, shade_values)]
+
 SURFACE = "#fcfcfb"
 TEXT_PRIMARY = "#0b0b0b"
 TEXT_MUTED = "#898781"
 GRIDLINE = "#e1e0d9"
 BASELINE = "#c3c2b7"
+
+# The ground-truth reference trajectory is never part of any hue/shade sweep
+# family (see sweep_colors) -- it gets this one fixed neutral color instead of
+# a slot from CATEGORICAL_COLORS, so it can never collide with a model series
+# no matter how many hue families are being compared.
+REFERENCE_COLOR = "#2b2b2b"
 
 
 def _configure_plot() -> None:
@@ -102,6 +145,7 @@ def plot_coordinate_time_series(
 def plot_symplectic_error(
         errors: dict[str, Tensor],
         dt: float,
+        colors: dict[str, str] | None = None,
 ):
     fig, ax = plt.subplots(figsize=(8, 4.5))
 
@@ -109,7 +153,8 @@ def plot_symplectic_error(
         error = _as_numpy(error)
         time = _as_numpy(torch.arange(len(error)) * dt)
 
-        sns.lineplot(x=time, y=error, ax=ax, label=name, linewidth=2)
+        color = colors[name] if colors else None
+        sns.lineplot(x=time, y=error, ax=ax, label=name, linewidth=2, color=color).set_yscale('log')
 
     ax.set(xlabel="Time", ylabel="Symplectic error", title="Symplectic error over time")
     _place_legend(ax)
@@ -121,40 +166,136 @@ def plot_symplectic_error(
 def plot_rollout_time_series(
         reference: Tensor,
         predictions: dict[str, Tensor],
-        dt: float, 
-        q_dim: int
+        dt: float,
+        q_dim: int,
+        n_bodies: int | None = None,
+        prediction_dt: float | dict[str, float] | None = None,
+        colors: dict[str, str] | None = None,
 ):
+    """`n_bodies` should come from the system (e.g. `system.n_bodies`) when it has
+    one; systems without that attribute default to one 2D body per `q_dim // 2`.
+
+    `dt` is the reference's own step; `prediction_dt` lets each prediction carry
+    its own step (a scalar for all of them, or a dict keyed by their label) so
+    rollouts from runs trained at different strides can be overlaid correctly.
+
+    `colors` optionally fixes each prediction's color by label (e.g. from
+    `sweep_colors`); omitted, predictions fall back to the ambient palette cycle.
+    """
     reference = reference.detach().cpu()
 
+    def series_dt(name: str) -> float:
+        if prediction_dt is None:
+            return dt
+        if isinstance(prediction_dt, dict):
+            return prediction_dt[name]
+        return prediction_dt
+
     if q_dim < 2:
-        time = torch.arange(len(reference)) * dt
+        ref_time = _as_numpy(torch.arange(len(reference)) * dt)
+        ref_q = _as_numpy(reference[:, 0])
+
         fig, ax = plt.subplots(figsize=(8, 4.5))
-        sns.lineplot(x=time, y=_as_numpy(reference[:, 0]), ax=ax, label="Reference", linewidth=2.5)
+        sns.lineplot(x=ref_time, y=ref_q, ax=ax, label="Reference", linewidth=2.5, color=REFERENCE_COLOR)
         for name, prediction in predictions.items():
             prediction = prediction.detach().cpu()
-            sns.lineplot(x=time, y=_as_numpy(prediction[:, 0]), ax=ax, label=name, linewidth=2)
+            time = _as_numpy(torch.arange(len(prediction)) * series_dt(name))
+            color = colors[name] if colors else None
+            sns.lineplot(x=time, y=_as_numpy(prediction[:, 0]), ax=ax, label=name, linewidth=2, color=color)
 
         ax.set(xlabel="Time", ylabel="q", title="Rollout comparison")
         _place_legend(ax)
 
+        # Bound the y-axis by the reference alone -- a diverging prediction
+        # shouldn't be able to zoom the reference out into a flat line.
+        pad = 0.05 * (ref_q.max() - ref_q.min() + 1e-12)
+        ax.set_ylim(ref_q.min() - pad, ref_q.max() + pad)
+
         fig.tight_layout()
 
-    else:
-        fig, ax = plt.subplots(figsize=(6, 6))
-        sns.lineplot(x=_as_numpy(reference[:, 0]), y=_as_numpy(reference[:, 1]),
-                     ax=ax, label="Reference", linewidth=2.5)
+        return fig, ax
+
+    n_bodies = n_bodies if n_bodies is not None else q_dim // 2
+
+    # Fixed color per series, held across every body panel -- reference keeps the
+    # palette's first color (matching its previous single-body hue); predictions
+    # use the caller's mapping when given, else take the rest of the cycle in order.
+    body_colors = {"Reference": REFERENCE_COLOR}
+    body_colors.update(colors if colors else {
+        name: CATEGORICAL_COLORS[(i + 1) % len(CATEGORICAL_COLORS)]
+        for i, name in enumerate(predictions)
+    })
+
+    fig, axes = plt.subplots(1, n_bodies, figsize=(6 * n_bodies, 6), squeeze=False)
+    axes = axes[0]
+
+    for body, ax in enumerate(axes):
+        ref_qx = _as_numpy(reference[:, 2 * body])
+        ref_qy = _as_numpy(reference[:, 2 * body + 1])
+
+        ax.plot(ref_qx, ref_qy, color=body_colors["Reference"], linewidth=2.5, label="Reference")
         for name, prediction in predictions.items():
             prediction = prediction.detach().cpu()
-            sns.lineplot(x=_as_numpy(prediction[:, 0]), y=_as_numpy(prediction[:, 1]),
-                         ax=ax, label=name, linewidth=2)
+            ax.plot(
+                _as_numpy(prediction[:, 2 * body]), _as_numpy(prediction[:, 2 * body + 1]),
+                color=body_colors[name], linewidth=2, label=name,
+            )
 
-        ax.set(xlabel="q1", ylabel="q2", title="Configuration-space rollout")
-        _place_legend(ax)
+        title = f"Body {body}" if n_bodies > 1 else "Configuration-space rollout"
+        ax.set(xlabel="q1", ylabel="q2", title=title)
         ax.set_aspect("equal", adjustable="datalim")
 
-        fig.tight_layout()
+        # Bound each panel by its own body's reference trace alone -- a
+        # diverging prediction shouldn't be able to zoom it out into a speck.
+        x_pad = 0.05 * (ref_qx.max() - ref_qx.min() + 1e-12)
+        y_pad = 0.05 * (ref_qy.max() - ref_qy.min() + 1e-12)
+        ax.set_xlim(ref_qx.min() - x_pad, ref_qx.max() + x_pad)
+        ax.set_ylim(ref_qy.min() - y_pad, ref_qy.max() + y_pad)
+
+    _place_legend(axes[-1])
+    fig.tight_layout()
+
+    return fig, axes
+
+def plot_rollout_time_histogram(
+        rates: dict[str, float],
+        x_values: dict[str, str],
+        hue_values: dict[str, str],
+        xlabel: str = "",
+        x_order: list[str] | None = None,
+):
+    """Grouped bar chart of rollout throughput (steps/sec), one bar per run.
+
+    All three dicts are keyed by the same run label. `hue_values` is the
+    dimension being compared (e.g. module: action vs symplectic_loss) and
+    `x_values` is whatever other config dimension actually varies across
+    those runs (e.g. trajectory.stride) -- built by the caller, since which
+    keys count as "the other varying dimension" depends on the selection.
+
+    `x_order` fixes the left-to-right category order (e.g. numeric stride
+    order); without it, categories fall back to string-sorted, which puts
+    "50" after "400".
+    """
+    labels = list(rates.keys())
+    df = pd.DataFrame({
+        "x": [x_values[label] for label in labels],
+        "hue": [hue_values[label] for label in labels],
+        "rate": [rates[label] for label in labels],
+    })
+
+    unique_hues = sorted(df["hue"].unique(), key=str)
+    palette = {hue: CATEGORICAL_COLORS[i % len(CATEGORICAL_COLORS)] for i, hue in enumerate(unique_hues)}
+
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    sns.barplot(data=df, x="x", y="rate", hue="hue", ax=ax, palette=palette, order=x_order).set_yscale('log')
+
+    ax.set(xlabel=xlabel, ylabel="Throughput (it/s)", title="Rollout generation throughput")
+    _place_legend(ax)
+
+    fig.tight_layout()
 
     return fig, ax
+
 
 def plot_configuration_space(trajectory: Tensor, q_dim: int | None = None):
     """2D position-space plot, one line per body.
@@ -204,20 +345,28 @@ def plot_all_energies_time_series(
         dt: float,
         mass: float,
         potential_energy_fn: callable,
-        q_dim: int
+        q_dim: int,
+        prediction_dt: float | dict[str, float] | None = None,
 ):
-    
+
+    def series_dt(name: str) -> float:
+        if prediction_dt is None:
+            return dt
+        if isinstance(prediction_dt, dict):
+            return prediction_dt[name]
+        return prediction_dt
+
     number_of_trajs = 1 + len(trajectories)
 
     fig, axes = plt.subplots(
         number_of_trajs, 1, figsize=(9, 3.2 * number_of_trajs), squeeze=False,
-        sharex=True,
+        sharex=False,
     )
     axes = axes[:, 0]
 
     reference = reference.detach().cpu()
     n_steps = len(reference)
-    time = _as_numpy(torch.arange(n_steps) * dt)
+    ref_time = _as_numpy(torch.arange(n_steps) * dt)
 
     kinetic_energy_fn = lambda p: (0.5 * p ** 2 / mass).sum(dim=-1)
     total_energy_fn = lambda q, p: potential_energy_fn(q).sum(dim=-1) + kinetic_energy_fn(p)
@@ -231,14 +380,15 @@ def plot_all_energies_time_series(
         _as_numpy(reference_kinetic_energy),
     ]
 
-    sns.lineplot(x=time, y=energy_components[0], ax=axes[0], label="Total", linewidth=2.5)
-    sns.lineplot(x=time, y=energy_components[1], ax=axes[0], label="Potential", linewidth=1.8)
-    sns.lineplot(x=time, y=energy_components[2], ax=axes[0], label="Kinetic", linewidth=1.8)
+    sns.lineplot(x=ref_time, y=energy_components[0], ax=axes[0], label="Total", linewidth=2.5)
+    sns.lineplot(x=ref_time, y=energy_components[1], ax=axes[0], label="Potential", linewidth=1.8)
+    sns.lineplot(x=ref_time, y=energy_components[2], ax=axes[0], label="Kinetic", linewidth=1.8)
     axes[0].set_title("Reference")
     axes[0].legend()
 
     for axis, (name, trajectory) in zip(axes[1:], trajectories.items()):
         trajectory = trajectory.detach().cpu()
+        time = _as_numpy(torch.arange(len(trajectory)) * series_dt(name))
 
         total_energy = total_energy_fn(trajectory[:, :q_dim], trajectory[:, q_dim:])
 
@@ -256,7 +406,7 @@ def plot_all_energies_time_series(
 
     energy_min = min(component.min() for component in energy_components)
     energy_max = max(component.max() for component in energy_components)
-    padding = max((energy_max - energy_min) * 0.05, 1e-6)
+    padding = 0.2
     for axis in axes:
         axis.set_ylabel("Energy")
         axis.set_ylim(energy_min - padding, energy_max + padding)
@@ -271,31 +421,49 @@ def plot_energy_time_series(
         dt: float,
         mass: float,
         potential_energy_fn: callable,
-        q_dim: int
+        q_dim: int,
+        prediction_dt: float | dict[str, float] | None = None,
+        colors: dict[str, str] | None = None,
 ):
+
+    def series_dt(name: str) -> float:
+        if prediction_dt is None:
+            return dt
+        if isinstance(prediction_dt, dict):
+            return prediction_dt[name]
+        return prediction_dt
 
     fig, ax = plt.subplots(figsize=(9, 4.8))
     reference = reference.detach().cpu()
     n_steps = len(reference)
-    time = _as_numpy(torch.arange(n_steps) * dt)
+    ref_time = _as_numpy(torch.arange(n_steps) * dt)
 
     kinetic_energy_fn = lambda p: (0.5 * p ** 2 / mass).sum(dim=-1)
     total_energy_fn = lambda q, p: potential_energy_fn(q).sum(dim=-1) + kinetic_energy_fn(p)
 
-    reference_total_energy = total_energy_fn(reference[:, :q_dim], reference[:, q_dim:])
+    reference_total_energy = _as_numpy(total_energy_fn(reference[:, :q_dim], reference[:, q_dim:]))
     sns.lineplot(
-        x=time, y=_as_numpy(reference_total_energy), ax=ax,
-        label="Reference", linewidth=2.5,
+        x=ref_time, y=reference_total_energy, ax=ax,
+        label="Reference", linewidth=2.5, color=REFERENCE_COLOR
     )
     for name, trajectory in trajectories.items():
         trajectory = trajectory.detach().cpu()
+        time = _as_numpy(torch.arange(len(trajectory)) * series_dt(name))
 
         total_energy = total_energy_fn(trajectory[:, :q_dim], trajectory[:, q_dim:])
 
-        sns.lineplot(x=time, y=_as_numpy(total_energy), ax=ax, label=name, linewidth=2)
+        color = colors[name] if colors else None
+        sns.lineplot(x=time, y=_as_numpy(total_energy), ax=ax, label=name, linewidth=2, color=color)
 
     ax.set(xlabel="Time", ylabel="Total energy", title="Total energy over time")
     _place_legend(ax)
+
+    # Bound the y-axis by the reference alone -- a diverging prediction
+    # shouldn't be able to zoom the reference out into a flat line.
+    energy_min, energy_max = reference_total_energy.min(), reference_total_energy.max()
+    padding = 0.2
+    ax.set_ylim(energy_min - padding, energy_max + padding)
+
     fig.tight_layout()
 
     return fig, ax
@@ -305,12 +473,22 @@ def plot_phase_space_gif(
     reference: Tensor,
     predictions: dict[str, Tensor],
     save_path: str | Path,
+    dt: float,
     fps: int = 30,
     trail: bool = True,
     skip_frames: int=0,
     max_frames: int | None = None,
+    prediction_dt: float | dict[str, float] | None = None,
+    colors: dict[str, str] | None = None,
 ):
-  
+
+    def series_dt(name: str) -> float:
+        if prediction_dt is None:
+            return dt
+        if isinstance(prediction_dt, dict):
+            return prediction_dt[name]
+        return prediction_dt
+
     save_path = Path(save_path)
     save_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -320,21 +498,29 @@ def plot_phase_space_gif(
         name: traj.detach().cpu()
         for name, traj in predictions.items()
     }
-    if skip_frames > 0:
-        reference = reference[::skip_frames]
-        predictions = {
-            name: traj[::skip_frames]
-            for name, traj in predictions.items()
-        }
+
+    # Predictions may run at a different dt (and so a different length) than the
+    # reference -- build the frame timeline off the reference, then resample each
+    # prediction onto it by physical time rather than raw index, so every series
+    # lines up on the same instant instead of the same array position.
+    frame_stride = max(skip_frames, 1)
+    frame_indices = torch.arange(0, len(reference), frame_stride)
+    if max_frames is not None:
+        frame_indices = frame_indices[:max_frames]
+    frame_times = frame_indices.to(torch.float64) * dt
+
+    reference = reference[frame_indices]
+    predictions = {
+        name: traj[torch.round(frame_times / series_dt(name)).long().clamp(0, len(traj) - 1)]
+        for name, traj in predictions.items()
+    }
     T = len(reference)
 
 
-    # Compute global plot bounds
-    all_trajs = [reference] + list(predictions.values())
-    all_points = torch.cat(all_trajs, dim=0)
-
-    q_min, p_min = all_points.min(dim=0).values
-    q_max, p_max = all_points.max(dim=0).values
+    # Bound the frame by the reference alone -- a diverging prediction
+    # shouldn't be able to zoom the reference out into a speck.
+    q_min, p_min = reference.min(dim=0).values
+    q_max, p_max = reference.max(dim=0).values
 
     q_pad = 0.05 * (q_max - q_min + 1e-12)
     p_pad = 0.05 * (p_max - p_min + 1e-12)
@@ -352,7 +538,7 @@ def plot_phase_space_gif(
 
     # Reference artists
     if trail:
-        ref_line, = ax.plot([], [], linewidth=2.2, label="VV reference")
+        ref_line, = ax.plot([], [], linewidth=2.2, label="VV reference", color=REFERENCE_COLOR)
     else:
         ref_line, = ax.plot(
             reference[:, 0],
@@ -360,6 +546,7 @@ def plot_phase_space_gif(
             alpha=0.25,
             linewidth=2.2,
             label="VV reference path",
+            color=REFERENCE_COLOR,
         )
 
     ref_point, = ax.plot(
@@ -372,8 +559,9 @@ def plot_phase_space_gif(
     pred_points = {}
 
     for name in predictions:
+        color = colors[name] if colors else None
         if trail:
-            line, = ax.plot([], [], linewidth=1.1, label=name)
+            line, = ax.plot([], [], linewidth=1.1, label=name, color=color)
         else:
             line, = ax.plot(
                 predictions[name][:, 0],
@@ -381,6 +569,7 @@ def plot_phase_space_gif(
                 alpha=0.25,
                 linewidth=1.1,
                 label=f"{name} path",
+                color=color,
             )
 
         point, = ax.plot(

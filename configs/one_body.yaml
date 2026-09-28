@@ -1,12 +1,15 @@
 defaults:
   - system: one_body
-  - model: mlp
-  - loss: mse
+  - module: default
+  - augmentation: none
   - training: default
   - trainer: default
   - _self_
 
 seed: 42
+
+wandb:
+  project: symplectic-mlp
 
 trajectory:
   dt: 0.001
@@ -25,6 +28,10 @@ run_name: '${hydra:runtime.choices.system}/${hydra:runtime.choices.model}/${hydr
 hydra:
   run:
     dir: outputs/${run_name}
+
+  sweep:
+    dir: outputs
+    subdir: ${run_name}
 
   job:
     config:

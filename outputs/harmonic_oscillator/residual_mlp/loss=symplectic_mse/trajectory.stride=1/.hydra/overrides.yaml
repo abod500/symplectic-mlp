@@ -1,0 +1,2 @@
+- loss=symplectic_mse
+- trajectory.stride=1

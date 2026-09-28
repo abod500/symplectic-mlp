@@ -1,0 +1,3 @@
+- module=default
+- augmentation=planar_rotation
+- trajectory.stride=50

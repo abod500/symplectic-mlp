@@ -11,7 +11,8 @@ def compute_metrics(
     prediction,
     target,
     q_dim,
-    metric_options=None
+    metric_options=None,
+    jacobian=None,
 ):
 
     metric_options = metric_options or {}
@@ -27,9 +28,7 @@ def compute_metrics(
         for name in metric_names
     )
 
-    jacobian = None
-
-    if requires_jacobian:
+    if requires_jacobian and jacobian is None:
         jacobian = map_jacobian(
             model,
             x,

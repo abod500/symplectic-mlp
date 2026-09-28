@@ -1,36 +1,87 @@
 defaults:
   - system: three_body
-  - model: residual_mlp
-  - metrics: mse
-  - loss: mse
+  - module: default
+  - augmentation: none
   - training: default
   - trainer: default
   - _self_
 
 seed: 42
 
+wandb:
+  project: symplectic-mlp
+
 trajectory:
-  dt: 0.001
-  n_steps: 10000
+  dt: 0.0001
+  n_steps: 100000
   stride: 1
   # Lagrange's equilateral-triangle solution: three equal masses (g=m=1) at the
   # vertices of a unit-side triangle, moving so the triangle rigidly rotates
   # about the (stationary) center of mass -- a closed, periodic orbit with
   # period 2*pi/sqrt(3) ~= 3.628. Layout: [x0,y0,x1,y1,x2,y2, px0,py0,px1,py1,px2,py2].
   z0:
-    - 0.0
-    - 0.5773502691896258
-    - -0.5
-    - -0.28867513459481287
-    - 0.5
-    - -0.28867513459481287
-    - -1.0
-    - 0.0
-    - 0.5
-    - -0.8660254037844387
-    - 0.5
-    - 0.8660254037844387
+    # - 0.0
+    # - 0.5773502691896258
+    # - -0.5
+    # - -0.28867513459481287
+    # - 0.5
+    # - -0.28867513459481287
+    # - -1.0
+    # - 0.0
+    # - 0.5
+    # - -0.8660254037844387
+    # - 0.5
+    # - 0.8660254037844387
 
+    # Not the exact circular solution -- |p| = 1.2247448714 = sqrt(1.5) puts 50%
+    # more kinetic energy into the system than the circular orbit needs, so this
+    # is actually an outward-expanding homographic solution, not the closed
+    # periodic orbit the comment above describes.
+    # - 0.5773502692
+    # - 0.0
+    # - -0.2886751346
+    # - 0.5
+    # - -0.2886751346
+    # - -0.5
+    # - 0.0
+    # - 1.2247448714
+    # - -1.0606601718
+    # - -0.6123724357
+    # - 1.0606601718
+    # - -0.6123724357
+
+    # Under-sped for its own radius (|p| = 0.5 vs the ~0.7599 the circular orbit
+    # at this radius needs) -- a slowly contracting homographic solution, not
+    # periodic either.
+    # - 1.0
+    # - 0.0
+    # - -0.5
+    # - 0.86602540378
+    # - -0.5
+    # - -0.86602540378
+    # - 0.0
+    # - 0.5
+    # - -0.43301270189
+    # - -0.25
+    # - 0.43301270189
+    # - -0.25
+
+    # Exact circular Lagrange solution: for equal masses on a side-L equilateral
+    # triangle, the circular orbit needs tangential speed v = sqrt(G*m/L); for
+    # G=m=L=1 that's v=1, i.e. |p|=1 per body (the two variants above got this
+    # wrong). This is the corrected version of the sqrt(1.5)-scaled block above.
+    - 0.5773502692
+    - 0.0
+    - -0.2886751346
+    - 0.5
+    - -0.2886751346
+    - -0.5
+    - 0.0
+    - 1.0
+    - -0.8660254038
+    - -0.5
+    - 0.8660254038
+    - -0.5
   train_fraction: 0.8
 
 evaluation:
@@ -42,6 +93,10 @@ run_name: '${hydra:runtime.choices.system}/${hydra:runtime.choices.model}/${hydr
 hydra:
   run:
     dir: outputs/${run_name}
+
+  sweep:
+    dir: outputs
+    subdir: ${run_name}
 
   job:
     config:

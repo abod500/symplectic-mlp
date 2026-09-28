@@ -1,0 +1,8 @@
+# @package _global_
+defaults:
+  - /model: action_mlp
+  - /metrics: mse
+  - /loss: mse
+
+module:
+  _target_: symplectic_mlp.modules.action_module.ActionDynamicsModule

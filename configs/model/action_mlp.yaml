@@ -1,0 +1,10 @@
+_target_: symplectic_mlp.models.action_mlp.ActionMLP
+
+hidden_dim: 128
+n_hidden_layers: 3
+n_fixed_point_iters: 5
+fixed_point_mixing: 0.7
+# null: always run exactly n_fixed_point_iters. Set a value to stop early
+# once consecutive iterates change by less than this (n_fixed_point_iters
+# then acts as a safety cap).
+fixed_point_tol: null
