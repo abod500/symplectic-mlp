@@ -1,3 +1,4 @@
+import math
 import time
 from pathlib import Path
 
@@ -355,19 +356,42 @@ def main(cfg: DictConfig):
     )
     fig.savefig(plots_dir / "all_energy_time_series.png", dpi=300, bbox_inches="tight")
 
-    if reference_experiment.system.q_dim == 1:
+    if cfg.gif.enabled:
+        # The gif indexes every series frame-for-frame with no time
+        # resampling, so every compared run must share the reference's own
+        # stride/dt -- a sweep like `trajectory.stride: [50, 100, 400]` would
+        # otherwise silently misalign bodies against each other mid-animation.
+        mismatched = {
+            label: pdt for label, pdt in prediction_dt.items()
+            if not math.isclose(pdt, model_dt, rel_tol=1e-9)
+        }
+        if mismatched:
+            raise RuntimeError(
+                "plot_phase_space_gif requires every compared run to share the "
+                f"reference's trajectory.stride/dt (model_dt={model_dt}); got "
+                f"mismatched dt: {mismatched}. Narrow `select.trajectory.stride` "
+                "to a single value or set gif.enabled=false."
+            )
+
         gif_path = plots_dir / "phase_space.gif"
+
+        # Sufficient time resolution without an oversized file: sample at most
+        # gif.n_frames frames spread evenly over the reference rollout.
+        n_frames = min(cfg.gif.n_frames, len(reference_rollout))
+        skip_frames = max(1, len(reference_rollout) // n_frames)
 
         plot_phase_space_gif(
             reference=reference_rollout,
             predictions=rollouts,
             save_path=gif_path,
             dt=model_dt,
-            prediction_dt=prediction_dt,
+            q_dim=reference_experiment.system.q_dim,
+            n_bodies=n_bodies,
             colors=series_colors,
-            fps=100,
-            trail=True,
-            skip_frames=10
+            fps=cfg.gif.fps,
+            trail=cfg.gif.trail,
+            skip_frames=skip_frames,
+            dpi=cfg.gif.dpi,
         )
 
 if __name__ == "__main__":
