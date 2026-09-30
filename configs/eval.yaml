@@ -13,16 +13,21 @@ select:
   # Compare the three module setups: a plain data-only baseline, the same
   # model with a soft symplectic_mse penalty added to the loss, and the
   # action/generating-function model (symplectic by construction).
-  module: [symplectic_loss, symplectic_estimation_loss, default, action]
+  module: [action, symplectic_loss, symplectic_estimation_loss]
   metrics.options.symplectic_estimation.n_probes: 100
+  # Select only runs trained on this exact z0 -- wrapped in an outer list so
+  # it's read as "match this one list value", not as a list of 12 scalar
+  # choices (the syntax loss.weight/etc use above).
+  trajectory.z0: [[1.0,0.0,-0.5,0.8660254038,-0.5,-0.8660254038,0.0,0.5,-0.4330127019,-0.25,0.4330127019,-0.25]]
+  augmentation: [planar_rotation, none]
   trajectory.stride: 100
-  loss.weight: [0,1]
+  # loss.weight: [0,1]
   model.n_hidden_layers: 3
 
 # Extra config keys to exclude from auto-generated legend labels, on top of the
 # built-in defaults (run_name, seed) -- useful for keys that vary but are just a
 # side effect of another one (e.g. metrics.* fields that follow loss.regularizer).
-label_ignore: [loss.weight, model.n_hidden_layers, trajectory.stride, metrics.options.symplectic_estimation.n_probes]
+label_ignore: [model.n_hidden_layers, trajectory.stride, trajectory.z0, metrics.options.symplectic_estimation.n_probes]
 
 checkpoint: last
 outputs_dir: outputs
@@ -30,38 +35,24 @@ device: cpu
 
 rollout:
   n_steps: 300000
+  # Initial condition [x0,y0,...,px0,py0,...] to roll out from, in the same
+  # flattened layout as trajectory.z0 in the training configs. null (default)
+  # uses whatever z0 the reference run was trained on; set this to evaluate
+  # every selected run on a different (e.g. unseen/out-of-distribution)
+  # initial condition instead.
+  z0: null
   # Overrides ActionMLP's fixed-point iteration count/mixing ratio for this
   # eval's rollout and symplectic-error jacobian, without retraining -- null
   # keeps whatever each run was trained with (models without these attributes
   # are unaffected).
-  n_fixed_point_iters: 10
+  n_fixed_point_iters: 40
   fixed_point_mixing: 0.7
-  fixed_point_tol: null
+  fixed_point_tol: 1e-8
   # Path to another run's directory (relative to the original cwd, or
   # absolute) whose trained model warm-starts ActionMLP's fixed-point solve
   # (y0 = that model's prediction instead of y0 = z). null keeps the default
   # y0 = z guess.
-  initial_guess_run: outputs\three_body\residual_mlp\augmentation=planar_rotation\module=default\trajectory.stride=100 #/media/abdalla-abdelwahed/university_stuff/research/symplectic_mlp/outputs/three_body/residual_mlp/augmentation=planar_rotation/module=default
-
-# Animated rollout comparison (phase space for a single dof, or configuration
-# space per body otherwise), saved as plots/<slug>/phase_space.gif. Every
-# compared run must share the reference's trajectory.stride/dt -- eval.py
-# raises if `select.trajectory.stride` sweeps more than one value while this
-# is enabled, since the gif indexes series frame-for-frame with no
-# time-resampling. On a multi-body system (e.g. three_body), each body is
-# drawn as its own marker shape (circle/triangle/square/...), shared across
-# every source, while color (light->dark per body) identifies the source
-# (reference vs. each model).
-gif:
-  enabled: true
-  # Frames are subsampled evenly from the reference rollout up to this count --
-  # enough for smooth motion without an oversized/slow-to-render file.
-  n_frames: 300
-  fps: 30
-  trail: true
-  # Render resolution (pixels = figsize * dpi); higher reads more crisply but
-  # produces a larger, slower-to-render file.
-  dpi: 300
+  initial_guess_run: /media/abdalla-abdelwahed/university_stuff/research/symplectic_mlp/outputs/three_body/residual_mlp/module=symplectic_loss/trajectory.stride=100/trajectory.z0=[1.0,0.0,-0.5,0.8660254038,-0.5,-0.8660254038,0.0,0.5,-0.4330127019,-0.25,0.4330127019,-0.25] #/media/abdalla-abdelwahed/university_stuff/research/symplectic_mlp/outputs/three_body/residual_mlp/augmentation=planar_rotation/module=default
 
 # eval.py is itself a Hydra job; keep its own bookkeeping out of outputs_dir so it
 # doesn't show up as a phantom entry in the run registry built from that tree.

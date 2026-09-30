@@ -4,5 +4,5 @@ names:
 
 options:
   symplectic_estimation:
-    n_probes: 10
+    n_probes: 100
     distribution: gaussian
