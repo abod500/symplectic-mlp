@@ -2,10 +2,16 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.colors import to_hex
+from matplotlib.lines import Line2D
 import seaborn as sns
 import torch
 from torch import Tensor
 from pathlib import Path
+
+# Cycled by body index (not by source) so the same shape always means the same
+# body across the reference and every prediction, independent of how many
+# sources are being compared.
+MARKER_CYCLE = ["o", "^", "s", "D", "v", "P", "X", "*"]
 
 # Validated colorblind-safe categorical palette (fixed hue order -- never cycled
 # past its assigned slot). See dataviz skill references/palette.md.
@@ -474,169 +480,175 @@ def plot_phase_space_gif(
     predictions: dict[str, Tensor],
     save_path: str | Path,
     dt: float,
+    q_dim: int = 1,
+    n_bodies: int | None = None,
     fps: int = 30,
     trail: bool = True,
-    skip_frames: int=0,
+    skip_frames: int = 0,
     max_frames: int | None = None,
-    prediction_dt: float | dict[str, float] | None = None,
     colors: dict[str, str] | None = None,
+    dpi: int = 150,
 ):
+    """Animated rollout comparison: (q, p) phase space for a single dof
+    (`q_dim <= 1`), or (q1, q2) configuration space per body otherwise.
 
-    def series_dt(name: str) -> float:
-        if prediction_dt is None:
-            return dt
-        if isinstance(prediction_dt, dict):
-            return prediction_dt[name]
-        return prediction_dt
+    Every source (reference + each prediction) is drawn on the *same* axes.
+    Color (a light->dark ramp per source, built from `colors`/the reference's
+    fixed neutral) identifies the source; marker shape (`MARKER_CYCLE`,
+    cycled by body index) identifies the body, so the same shape means the
+    same body across every source regardless of how many are compared.
 
+    All series must already share one frame timeline (same dt, same length)
+    -- this function indexes them directly with no time-resampling, so the
+    caller is responsible for only comparing runs with matching
+    `trajectory.stride`/`dt` (see eval.py) before calling this.
+    """
     save_path = Path(save_path)
     save_path.parent.mkdir(parents=True, exist_ok=True)
 
     reference = reference.detach().cpu()
-
     predictions = {
         name: traj.detach().cpu()
         for name, traj in predictions.items()
     }
 
-    # Predictions may run at a different dt (and so a different length) than the
-    # reference -- build the frame timeline off the reference, then resample each
-    # prediction onto it by physical time rather than raw index, so every series
-    # lines up on the same instant instead of the same array position.
+    phase_space = q_dim <= 1
+    n_bodies = 1 if phase_space else (n_bodies if n_bodies is not None else max(1, q_dim // 2))
+
     frame_stride = max(skip_frames, 1)
     frame_indices = torch.arange(0, len(reference), frame_stride)
     if max_frames is not None:
         frame_indices = frame_indices[:max_frames]
-    frame_times = frame_indices.to(torch.float64) * dt
 
     reference = reference[frame_indices]
     predictions = {
-        name: traj[torch.round(frame_times / series_dt(name)).long().clamp(0, len(traj) - 1)]
+        name: traj[frame_indices.clamp(max=len(traj) - 1)]
         for name, traj in predictions.items()
     }
     T = len(reference)
 
+    def body_xy(traj: Tensor, body: int):
+        if phase_space:
+            return traj[:, 0], traj[:, 1]
+        return traj[:, 2 * body], traj[:, 2 * body + 1]
 
-    # Bound the frame by the reference alone -- a diverging prediction
-    # shouldn't be able to zoom the reference out into a speck.
-    q_min, p_min = reference.min(dim=0).values
-    q_max, p_max = reference.max(dim=0).values
+    def source_traj(source: str) -> Tensor:
+        return reference if source == "Reference" else predictions[source]
 
-    q_pad = 0.05 * (q_max - q_min + 1e-12)
-    p_pad = 0.05 * (p_max - p_min + 1e-12)
+    # Fixed base hue per source -- reference keeps its neutral, predictions use
+    # the caller's mapping when given, else the rest of the categorical cycle
+    # in order. Each source's hue is then ramped light->dark across bodies, so
+    # body 0 is always the lightest shade of that source's color.
+    source_base = {"Reference": REFERENCE_COLOR}
+    source_base.update(colors if colors else {
+        name: CATEGORICAL_COLORS[(i + 1) % len(CATEGORICAL_COLORS)]
+        for i, name in enumerate(predictions)
+    })
+    source_shades = {source: _hue_ramp(base, n_bodies) for source, base in source_base.items()}
+    body_markers = [MARKER_CYCLE[body % len(MARKER_CYCLE)] for body in range(n_bodies)]
+
+    # Bound the frame by the reference alone, across all its bodies -- a
+    # diverging prediction shouldn't be able to zoom the reference out into a
+    # speck.
+    ref_x = torch.cat([body_xy(reference, body)[0] for body in range(n_bodies)])
+    ref_y = torch.cat([body_xy(reference, body)[1] for body in range(n_bodies)])
+    x_min, x_max = ref_x.min(), ref_x.max()
+    y_min, y_max = ref_y.min(), ref_y.max()
+    x_pad = 0.05 * (x_max - x_min + 1e-12)
+    y_pad = 0.05 * (y_max - y_min + 1e-12)
 
     fig, ax = plt.subplots(figsize=(7.5, 5.5))
-    # Reserve the right margin up front so the outside legend has a fixed spot in
-    # every frame -- animation.save can't recompute a tight bbox per frame.
+    # Reserve the right margin up front so the outside legend(s) have a fixed
+    # spot in every frame -- animation.save can't recompute a tight bbox per frame.
     fig.subplots_adjust(right=0.72)
 
-    ax.set_xlim((q_min - q_pad).item(), (q_max + q_pad).item())
-    ax.set_ylim((p_min - p_pad).item(), (p_max + p_pad).item())
-    ax.set_xlabel("q")
-    ax.set_ylabel("p")
-    ax.set_title("Phase-space rollout")
-
-    # Reference artists
-    if trail:
-        ref_line, = ax.plot([], [], linewidth=2.2, label="VV reference", color=REFERENCE_COLOR)
+    ax.set_xlim((x_min - x_pad).item(), (x_max + x_pad).item())
+    ax.set_ylim((y_min - y_pad).item(), (y_max + y_pad).item())
+    if phase_space:
+        ax.set_xlabel("q")
+        ax.set_ylabel("p")
+        ax.set_title("Phase-space rollout")
     else:
-        ref_line, = ax.plot(
-            reference[:, 0],
-            reference[:, 1],
-            alpha=0.25,
-            linewidth=2.2,
-            label="VV reference path",
-            color=REFERENCE_COLOR,
-        )
+        ax.set_xlabel("q1")
+        ax.set_ylabel("q2")
+        ax.set_title("Configuration-space rollout")
+        ax.set_aspect("equal", adjustable="datalim")
 
-    ref_point, = ax.plot(
-        [], [], marker="o", linestyle="None", color=ref_line.get_color(),
-        markersize=6, label="_nolegend_",
-    )
+    lines: dict[tuple[str, int], Line2D] = {}
+    points: dict[tuple[str, int], Line2D] = {}
 
-    # Prediction artists
-    pred_lines = {}
-    pred_points = {}
+    for source in source_base:
+        traj = source_traj(source)
+        is_reference = source == "Reference"
+        linewidth = 2.2 if is_reference else 1.4
+        markersize = 7 if is_reference else 5
 
-    for name in predictions:
-        color = colors[name] if colors else None
-        if trail:
-            line, = ax.plot([], [], linewidth=1.1, label=name, color=color)
-        else:
-            line, = ax.plot(
-                predictions[name][:, 0],
-                predictions[name][:, 1],
-                alpha=0.25,
-                linewidth=1.1,
-                label=f"{name} path",
-                color=color,
-            )
+        for body in range(n_bodies):
+            color = source_shades[source][body]
+            marker = body_markers[body]
 
-        point, = ax.plot(
-            [], [], marker="o", linestyle="None", color=line.get_color(),
-            markersize=3.5, label="_nolegend_",
-        )
-
-        pred_lines[name] = line
-        pred_points[name] = point
-
-    ax.legend(
-        loc="upper left",
-        bbox_to_anchor=(1.02, 1.0),
-        fontsize=7,
-        handlelength=1.2,
-        handletextpad=0.35,
-        labelspacing=0.3,
-        borderaxespad=0.0,
-        markerscale=0.75,
-    )
-
-    def init():
-        if trail:
-            ref_line.set_data([], [])
-            for line in pred_lines.values():
-                line.set_data([], [])
-
-        ref_point.set_data([], [])
-
-        for point in pred_points.values():
-            point.set_data([], [])
-
-        artists = [ref_line, ref_point]
-        artists.extend(pred_lines.values())
-        artists.extend(pred_points.values())
-
-        return artists
-
-    def update(frame_idx):
-        if trail:
-            ref_line.set_data(
-                reference[: frame_idx + 1, 0],
-                reference[: frame_idx + 1, 1],
-            )
-
-        ref_point.set_data(
-            [reference[frame_idx, 0]],
-            [reference[frame_idx, 1]],
-        )
-
-        for name, traj in predictions.items():
             if trail:
-                pred_lines[name].set_data(
-                    traj[: frame_idx + 1, 0],
-                    traj[: frame_idx + 1, 1],
-                )
+                line, = ax.plot([], [], linewidth=linewidth, color=color, alpha=0.9)
+            else:
+                x, y = body_xy(traj, body)
+                line, = ax.plot(x, y, linewidth=linewidth, color=color, alpha=0.25)
 
-            pred_points[name].set_data(
-                [traj[frame_idx, 0]],
-                [traj[frame_idx, 1]],
+            point, = ax.plot(
+                [], [], marker=marker, linestyle="None", color=color,
+                markersize=markersize, markeredgecolor=SURFACE, markeredgewidth=0.6,
             )
 
-        artists = [ref_line, ref_point]
-        artists.extend(pred_lines.values())
-        artists.extend(pred_points.values())
+            lines[(source, body)] = line
+            points[(source, body)] = point
 
-        return artists
+    # Two legends stacked in the reserved margin: color -> source, marker shape
+    # -> body. The body legend is only meaningful (and only drawn) when there's
+    # more than one body to tell apart.
+    source_handles = [
+        Line2D([0], [0], color=source_shades[source][-1], linewidth=2.2, label=source)
+        for source in source_base
+    ]
+    source_legend = ax.legend(
+        handles=source_handles, title="Source",
+        loc="upper left", bbox_to_anchor=(1.02, 1.0), fontsize=7,
+        handlelength=1.2, handletextpad=0.35, labelspacing=0.3, borderaxespad=0.0,
+    )
+
+    if n_bodies > 1:
+        ax.add_artist(source_legend)
+        body_handles = [
+            Line2D(
+                [0], [0], color=TEXT_MUTED, marker=body_markers[body], linestyle="None",
+                markersize=6, label=f"Body {body}",
+            )
+            for body in range(n_bodies)
+        ]
+        ax.legend(
+            handles=body_handles, title="Body",
+            loc="upper left", bbox_to_anchor=(1.02, 1.0 - 0.045 * (len(source_handles) + 2)),
+            fontsize=7, handlelength=1.2, handletextpad=0.35, labelspacing=0.3, borderaxespad=0.0,
+        )
+
+    def all_artists() -> list[Line2D]:
+        return list(lines.values()) + list(points.values())
+
+    def init() -> list[Line2D]:
+        for line in lines.values():
+            if trail:
+                line.set_data([], [])
+        for point in points.values():
+            point.set_data([], [])
+        return all_artists()
+
+    def update(frame_idx) -> list[Line2D]:
+        for source in source_base:
+            traj = source_traj(source)
+            for body in range(n_bodies):
+                x, y = body_xy(traj, body)
+                if trail:
+                    lines[(source, body)].set_data(x[: frame_idx + 1], y[: frame_idx + 1])
+                points[(source, body)].set_data([x[frame_idx]], [y[frame_idx]])
+        return all_artists()
 
     animation = FuncAnimation(
         fig,
@@ -650,6 +662,7 @@ def plot_phase_space_gif(
     animation.save(
         save_path,
         writer=PillowWriter(fps=fps),
+        dpi=dpi,
     )
 
     plt.close(fig)

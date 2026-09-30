@@ -32,7 +32,7 @@ z0_values = [
 ]
 
 dt = 0.0001
-n_steps = 200000
+n_steps = 300000
 
 
 def rollout(dtype: torch.dtype):

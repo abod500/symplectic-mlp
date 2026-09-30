@@ -12,6 +12,7 @@ KEY_ALIASES = {
     "n_hidden_layers": "layers",
     "n_steps": "steps",
     "batch_size": "bs",
+    "augmentation": "aug",
 }
 
 VALUE_ALIASES = {
