@@ -1,0 +1,4 @@
+- trajectory.z0=[1.0,0.0,-0.5,0.8660254038,-0.5,-0.8660254038,0.0,0.5,-0.4330127019,-0.25,0.4330127019,-0.25]
+- module=action
+- trajectory.stride=100
+- augmentation=planar_rotation
