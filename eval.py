@@ -1,3 +1,4 @@
+import hashlib
 import time
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from omegaconf import DictConfig, OmegaConf
 from symplectic_mlp.data.trajectory import TrajectoryGenerator
 from symplectic_mlp.data.trajectory_cache import load_or_generate_trajectory
 from symplectic_mlp.experiments.registry import RunRegistry
-from symplectic_mlp.experiments.labels import label_runs, varying_keys, short_label, format_value
+from symplectic_mlp.experiments.labels import label_runs, varying_keys, short_label, format_value, KEY_ALIASES
 from symplectic_mlp.metrics.jacobian import map_jacobian
 from symplectic_mlp.metrics.symplectic import symplectic_error
 from symplectic_mlp.factory import load_experiment
@@ -31,10 +32,21 @@ from symplectic_mlp.visualization.plots import (
 ROLLOUT_TIME_HIST_MODULES = {"action", "symplectic_loss"}
 
 
-def _selection_slug(select_filters: dict) -> str:
-    if not select_filters:
-        return "all"
-    return "__".join(f"{key.rsplit('.', 1)[-1]}-{value}" for key, value in select_filters.items())
+def _selection_slug(select_filters: dict, ignore: set = frozenset()) -> str:
+    parts = []
+    for key, value in select_filters.items():
+        if key in ignore:
+            continue
+        text = str(value)
+        # A filter value can be a long/nested list (e.g. trajectory.z0) whose
+        # str() would blow past filesystem filename limits -- fall back to a
+        # short hash of it instead of the literal text.
+        if len(text) > 40:
+            text = hashlib.sha1(text.encode()).hexdigest()[:8]
+        short_key = key.rsplit(".", 1)[-1]
+        short_key = KEY_ALIASES.get(short_key, short_key)
+        parts.append(f"{short_key}-{text}")
+    return "__".join(parts) if parts else "all"
 
 
 @hydra.main(
@@ -93,9 +105,17 @@ def main(cfg: DictConfig):
         hue_key = "module" if "module" in sweep_keys else sweep_keys[0]
         shade_keys = [key for key in sweep_keys if key != hue_key]
 
+        def _hashable(value):
+            # A shade key's value may itself be a list (e.g. trajectory.z0
+            # selected as a single vector) -- freeze it into a tuple so the
+            # combo below can go into a set/dict key.
+            if isinstance(value, list):
+                return tuple(_hashable(v) for v in value)
+            return value
+
         def shade_sort_key(run):
             return tuple(
-                (value is None, value if value is not None else "")
+                (value is None, _hashable(value) if value is not None else "")
                 for value in (run.get(key) for key in shade_keys)
             )
 
@@ -109,7 +129,7 @@ def main(cfg: DictConfig):
     # Hydra already gives this invocation its own timestamped directory
     # (see hydra.run.dir in configs/eval.yaml) -- plots live alongside it, so
     # every eval run gets a fresh, non-overwriting destination automatically.
-    slug = _selection_slug(select_filters)
+    slug = _selection_slug(select_filters, ignore=set(label_ignore))
     plots_dir = Path(HydraConfig.get().runtime.output_dir) / "plots" / slug
     plots_dir.mkdir(parents=True, exist_ok=True)
 
@@ -150,7 +170,11 @@ def main(cfg: DictConfig):
     # The reference comes straight from the true integrator, never through the
     # (float32) model, so it isn't bound to the model's training precision --
     # always generate it in float64 for the most accurate ground truth available.
-    z0 = torch.tensor(list(reference_cfg.trajectory.z0), dtype=torch.float64)
+    # cfg.rollout.z0 lets an eval run override the initial condition the
+    # reference run was trained on (e.g. to check generalization to an unseen
+    # z0); null falls back to that run's own trajectory.z0.
+    z0_source = cfg.rollout.z0 if cfg.rollout.get("z0") is not None else reference_cfg.trajectory.z0
+    z0 = torch.tensor(list(z0_source), dtype=torch.float64)
     reference_generator = TrajectoryGenerator(
         integrator=reference_experiment.integrator,
         n_steps=cfg.rollout.n_steps

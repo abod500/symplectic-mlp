@@ -112,15 +112,14 @@ hydra:
     hydra:
     - hydra.mode=MULTIRUN
     task:
-    - module=symplectic_estimation_loss
+    - trajectory.z0=[1.0,0.0,-0.5,0.8660254038,-0.5,-0.8660254038,0.0,0.5,-0.4330127019,-0.25,0.4330127019,-0.25]
+    - module=action,symplectic_loss,default,symplectic_estimation_loss
+    - trajectory.stride=250,100
     - augmentation=planar_rotation
-    - trajectory.stride=100
-    - metrics.options.symplectic_estimation.n_probes=100
-    - loss.weight=10
   job:
     name: train
     chdir: null
-    override_dirname: augmentation=planar_rotation/loss.weight=10/metrics.options.symplectic_estimation.n_probes=100/module=symplectic_estimation_loss/trajectory.stride=100
+    override_dirname: augmentation=planar_rotation/module=action,symplectic_loss,default,symplectic_estimation_loss/trajectory.stride=250,100/trajectory.z0=[1.0,0.0,-0.5,0.8660254038,-0.5,-0.8660254038,0.0,0.5,-0.4330127019,-0.25,0.4330127019,-0.25]
     id: ???
     num: ???
     config_name: three_body
@@ -153,9 +152,9 @@ hydra:
       trainer: default
       training: default
       augmentation: planar_rotation
-      module: symplectic_estimation_loss
-      loss: symplectic_estimation
-      metrics: symplectic_estimation
+      module: default
+      loss: mse
+      metrics: mse
       model: residual_mlp
       system: three_body
       hydra/env: default
@@ -182,14 +181,10 @@ model:
 metrics:
   names:
   - mse
-  - symplectic_estimation
-  options:
-    symplectic_estimation:
-      n_probes: 100
-      distribution: gaussian
+  options: {}
 loss:
-  regularizer: symplectic_estimation
-  weight: 10
+  regularizer: null
+  weight: 0.0
 module:
   _target_: symplectic_mlp.modules.dynamics_module.DynamicsModule
 augmentation:
@@ -212,20 +207,20 @@ wandb:
 trajectory:
   dt: 0.0001
   n_steps: 100000
-  stride: 100
+  stride: 1
   z0:
-  - 0.5773502692
-  - 0.0
-  - -0.2886751346
-  - 0.5
-  - -0.2886751346
-  - -0.5
-  - 0.0
   - 1.0
-  - -0.8660254038
+  - 0.0
   - -0.5
   - 0.8660254038
   - -0.5
+  - -0.8660254038
+  - 0.0
+  - 0.5
+  - -0.4330127019
+  - -0.25
+  - 0.4330127019
+  - -0.25
   train_fraction: 0.8
 evaluation:
   enabled: true

@@ -43,8 +43,10 @@ def load_or_generate_trajectory(
     if cache_path.exists():
         cached = torch.load(cache_path, weights_only=False)
         if cached["params"] == key:
+            print(f"[trajectory_cache] cache hit ({cache_path.name}) -- reusing cached trajectory")
             return cached["trajectory"]
 
+    print(f"[trajectory_cache] cache miss ({cache_path.name}) -- generating new trajectory")
     trajectory = generate()
 
     cache_dir.mkdir(parents=True, exist_ok=True)
